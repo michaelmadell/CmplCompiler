@@ -46,17 +46,17 @@ This document tracks identified architectural, functional, and developer experie
 
 ## 3. Graphical User Interface (GUI)
 
-- [ ] **3.A: Dry-Run Mode in GUI**
-  - Add a "Dry Run" button/checkbox to preview generated command lists in the output viewer without executing them.
+- [x] **3.A: Dry-Run Mode in GUI**
+  - *Current State*: Resolved. Added a "Dry Run" button and `Build → Dry Run` (`Ctrl+Shift+B`) menu item that previews generated commands (including `depends_on` order) without executing them, alongside `Clean` and `Reload` (`F5`) actions.
 
-- [ ] **3.B: Elapsed Timer & Status Bar**
-  - Add a status strip showing build status (Idle, Building, Succeeded, Failed) and execution time.
+- [x] **3.B: Elapsed Timer & Status Bar**
+  - *Current State*: Resolved. Added a `StatusStrip` showing live operation state (`Idle`, `Building`, `Cleaning`, `Succeeded`, `Failed`, `Cancelled`) and a ticking `Stopwatch`-driven elapsed timer.
 
-- [ ] **3.C: Remember Recent Projects**
-  - Save recently loaded `.cmpl` files in user settings and offer a "Recent Files" menu/dropdown.
+- [x] **3.C: Remember Recent Projects**
+  - *Current State*: Resolved. Added `RecentProjectsStore` persisting up to 10 recent `.cmpl` files under `%LocalAppData%/CmplCompiler/recent-projects.json`, exposed in `File → Recent Projects` (plus drag-and-drop `.cmpl` loading).
 
-- [ ] **3.D: Output Auto-Scroll Control**
-  - Provide a toggle to enable/disable auto-scrolling on output logs.
+- [x] **3.D: Output Auto-Scroll Control**
+  - *Current State*: Resolved. Added a synchronized `Auto-scroll` checkbox and `View → Auto-Scroll Output` menu item that preserves scroll offset when disabled.
 
 ---
 
