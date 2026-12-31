@@ -24,6 +24,9 @@ namespace CmplPiler.Core
         /// <summary>Optional name of another profile in this file to inherit settings from.</summary>
         public string? Extends { get; set; }
 
+        /// <summary>Optional list of profile names that must build before this profile.</summary>
+        public List<string>? DependsOn { get; set; }
+
         public string? BuildSystem { get; set; }
         public bool? DotnetPublish { get; set; }
         public string? BuildType { get; set; }
