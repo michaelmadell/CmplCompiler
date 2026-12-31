@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Matte obsidian Swiss tile with tight corners and subtle neutral hairline -->
+  <rect x="12" y="12" width="232" height="232" rx="28" fill="#111113" stroke="#2C2C30" stroke-width="4"/>
+
+  <!-- Architectural 45-degree chamfered C (pure crisp white) -->
+  <polygon fill="#FAFAFA" points="
+    132,56  82,56  54,84  54,172  82,200  132,200
+    132,172  94,172  82,160  82,96  94,84  132,84
+  "/>
+
+  <!-- Sharp 45-degree mitered build chevron (>) in crisp white -->
+  <polygon fill="#FAFAFA" points="
+    120,92  144,92  180,128  144,164  120,164  156,128
+  "/>
+
+  <!-- Brushed silver underscore/output block -->
+  <polygon fill="#A1A1AA" points="
+    148,176  202,176  202,200  148,200
+  "/>
+</svg>

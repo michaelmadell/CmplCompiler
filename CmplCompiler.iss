@@ -41,6 +41,7 @@ ChangesEnvironment=yes
 ChangesAssociations=yes
 CloseApplications=yes
 RestartApplications=no
+SetupIconFile=CmplPiler\Assets\cmpl.ico
 UninstallDisplayIcon={app}\{#MyAppGuiExeName}
 VersionInfoVersion={#MyAppFileVersion}
 VersionInfoCompany={#MyAppPublisher}
@@ -59,6 +60,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 Source: "build\win-cli\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "build\win-gui\{#MyAppExeName}"; DestDir: "{app}"; DestName: "{#MyAppGuiExeName}"; Flags: ignoreversion
+Source: "CmplPiler\Assets\cmpl-file.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "cmpl.schema.json"; DestDir: "{app}"; Flags: ignoreversion
@@ -73,7 +75,7 @@ Name: "{autodesktop}\CmplCompiler GUI"; Filename: "{app}\{#MyAppGuiExeName}"; Ta
 ; Associate .cmpl files with CmplCompiler
 Root: HKA; Subkey: "Software\Classes\.cmpl"; ValueType: string; ValueName: ""; ValueData: "CmplCompiler.Project"; Flags: uninsdeletevalue; Tasks: assocCmpl
 Root: HKA; Subkey: "Software\Classes\CmplCompiler.Project"; ValueType: string; ValueName: ""; ValueData: "CMPL Build File"; Flags: uninsdeletekey; Tasks: assocCmpl
-Root: HKA; Subkey: "Software\Classes\CmplCompiler.Project\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#MyAppGuiExeName},0"; Tasks: assocCmpl
+Root: HKA; Subkey: "Software\Classes\CmplCompiler.Project\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\cmpl-file.ico"",0"; Tasks: assocCmpl
 Root: HKA; Subkey: "Software\Classes\CmplCompiler.Project\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppGuiExeName}"" --gui ""%1"""; Tasks: assocCmpl
 Root: HKA; Subkey: "Software\Classes\CmplCompiler.Project\shell\build"; ValueType: string; ValueName: ""; ValueData: "Build with cmpl"; Tasks: assocCmpl
 Root: HKA; Subkey: "Software\Classes\CmplCompiler.Project\shell\build\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""; Tasks: assocCmpl

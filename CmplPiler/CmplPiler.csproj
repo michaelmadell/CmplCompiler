@@ -15,6 +15,7 @@
     <AssemblyName>cmpl</AssemblyName>
     <RootNamespace>CmplPiler</RootNamespace>
     <StartupObject>CmplPiler.Program</StartupObject>
+    <ApplicationIcon>Assets\cmpl.ico</ApplicationIcon>
     <!-- Allows compiling (not running) the Windows target on Linux/macOS build agents -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <FileVersion>1.1.0.0</FileVersion>
