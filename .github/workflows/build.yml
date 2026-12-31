@@ -1,16 +1,47 @@
-name: Build
+name: Build & Test
 
 on:
   push:
     branches: [master]
+    paths-ignore:
+      - 'editors/**'
+      - '**/*.md'
+      - 'BRIAN/**'
+      - 'LICENSE.txt'
+      - '.github/PULL_REQUEST_TEMPLATE.md'
   pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
+  schema-sync:
+    name: Schema Sync
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Sync VS Code and Zed bundled schemas
+        run: |
+          node editors/vscode-cmpl/scripts/sync-schema.mjs
+          node editors/zed-cmpl/scripts/sync-schema.mjs
+
+      - name: Fail if any bundled schema drifted from cmpl.schema.json
+        run: git diff --exit-code editors/vscode-cmpl/schemas/cmpl.schema.json editors/zed-cmpl/schemas/cmpl.schema.json
+
   build:
+    name: Build & Test (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -19,27 +50,30 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Build solution (CLI target)
+      - name: Build solution
         run: dotnet build CmplPiler.slnx --configuration Release
+
+      - name: Run unit and integration tests
+        run: dotnet test CmplPiler.slnx --configuration Release --no-build --verbosity normal
 
       - name: Smoke test CLI (list, dry-run)
         run: |
-          dotnet run --project CmplPiler --configuration Release -- examples/hello-cpp/hello.cmpl --list
-          dotnet run --project CmplPiler --configuration Release -- examples/hello-cpp/hello.cmpl -p gcc-release --dry-run
+          dotnet run --project CmplPiler --configuration Release --no-build -- examples/hello-cpp/hello.cmpl --list
+          dotnet run --project CmplPiler --configuration Release --no-build -- examples/hello-cpp/hello.cmpl -p gcc-release --dry-run
 
       - name: Build example with gcc via cmpl
         if: runner.os == 'Linux'
         run: |
-          dotnet run --project CmplPiler --configuration Release -- examples/hello-cpp/hello.cmpl -p gcc-release
+          dotnet run --project CmplPiler --configuration Release --no-build -- examples/hello-cpp/hello.cmpl -p gcc-release
           ./examples/hello-cpp/build/gcc-release/hello
 
       - name: Self-host build of the CLI
-        run: dotnet run --project CmplPiler --configuration Release -- examples/self-host.cmpl -p cli-release
+        run: dotnet run --project CmplPiler --configuration Release --no-build -- examples/self-host.cmpl -p cli-release
 
       - name: Publish self-contained Linux CLI
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && github.event_name == 'push'
         run: dotnet publish CmplPiler -c Release -r linux-x64 --self-contained /p:PublishSingleFile=true
 
       - name: Publish self-contained Windows GUI (single file)
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && github.event_name == 'push'
         run: dotnet publish CmplPiler -c Release -r win-x64 --self-contained /p:PublishSingleFile=true
