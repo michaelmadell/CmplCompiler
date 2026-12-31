@@ -63,6 +63,8 @@ dotnet publish CmplPiler -c Release -r win-x64 --self-contained /p:PublishSingle
 
 ```
 cmpl [file.cmpl] [options]
+cmpl init [output.cmpl] [--force]
+cmpl validate [file.cmpl]
 
   -p, --profile <name>   Build the named profile (default: first profile)
   -a, --all              Run all profiles in order
@@ -74,12 +76,9 @@ cmpl [file.cmpl] [options]
   -h, --help             Show this help
 ```
 
-If `[file.cmpl]` is omitted, `cmpl` automatically discovers a single `*.cmpl`
-file in the current working directory. The CLI forwards the underlying tool's
-exit code on failure, suppresses ANSI colors when stdout is redirected or
-`NO_COLOR` is set, shows elapsed build time, and Ctrl+C cancels the build
-(killing the whole process tree). On Windows, `cmpl --gui path/to/project.cmpl`
-opens the GUI with the project preloaded.
+- `cmpl init` inspects the current directory (`.NET`, `CMake`, `C/C++`, or generic) and scaffolds a starter `.cmpl` file.
+- `cmpl validate` checks YAML syntax, `extends`/`depends_on` graphs, variable expansion, schema rules, and command generation for every profile (exits non-zero on error).
+- If `[file.cmpl]` is omitted, `cmpl` automatically discovers a single `*.cmpl` file in the current working directory. The CLI forwards the underlying tool's exit code on failure, suppresses ANSI colors when stdout is redirected or `NO_COLOR` is set, shows elapsed build time, and Ctrl+C cancels the build (killing the whole process tree). On Windows, `cmpl --gui path/to/project.cmpl` opens the GUI with the project preloaded.
 
 ## The .cmpl format
 
@@ -113,6 +112,8 @@ Key behaviours:
 - **Profile inheritance (`extends`)**: profiles can extend another profile in
   the same file to share `build_system`, `source_dir`, `flags`, `defines`,
   `include_dirs`, and `environment` without repetition.
+- **Profile dependencies (`depends_on`)**: declare prerequisite profiles that
+  automatically build first in deduplicated topological order.
 - **Clean support (`--clean`)**: removes `output_dir` (safely guarding against
   cleaning the project root) or runs custom `clean` shell hooks.
 - **Custom output name (`output_name`)**: override the default `${project_name}`

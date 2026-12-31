@@ -52,6 +52,13 @@
             "type": "string",
             "description": "Name of another profile in this file to inherit settings from. Scalar fields override parent values; flags, defines, include_dirs, pre_build, and post_build append; environment maps merge."
           },
+          "depends_on": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Profile names in this file that must be built before this profile. Dependencies are deduplicated and executed in topological order."
+          },
           "build_system": {
             "type": "string",
             "enum": [

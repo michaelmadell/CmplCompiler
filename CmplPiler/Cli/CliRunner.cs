@@ -22,6 +22,8 @@ namespace CmplPiler.Cli
 │  ╭─ Usage: ─────────────────────────────────────────────────────────────────────╮  │
 │  │                                                                              │  │
 │  │    cmpl [file.cmpl] [options]                                                │  │
+│  │    cmpl init [output.cmpl] [--force]                                         │  │
+│  │    cmpl validate [file.cmpl]                                                 │  │
 │  │                                                                              │  │
 │  │    If [file.cmpl] is omitted, cmpl auto-discovers a single *.cmpl file       │  │
 │  │    in the current working directory.                                         │  │
@@ -53,6 +55,14 @@ namespace CmplPiler.Cli
             catch (IOException)
             {
                 // Ignore when stdout is not attached to a console handle.
+            }
+
+            if (args.Length > 0)
+            {
+                if (args[0] == "init")
+                    return RunInit(args[1..], workingDirectory ?? Environment.CurrentDirectory);
+                if (args[0] == "validate")
+                    return RunValidate(args[1..], workingDirectory ?? Environment.CurrentDirectory);
             }
 
             string? file = null;
@@ -138,7 +148,10 @@ namespace CmplPiler.Cli
                 foreach (var p in project.Profiles)
                 {
                     string extendsNote = string.IsNullOrWhiteSpace(p.Extends) ? "" : $" (extends {p.Extends})";
-                    Console.WriteLine($"  {p.Name}  [{p.BuildSystem}]{extendsNote}");
+                    string dependsNote = (p.DependsOn != null && p.DependsOn.Count > 0)
+                        ? $" [depends_on: {string.Join(", ", p.DependsOn)}]"
+                        : "";
+                    Console.WriteLine($"  {p.Name}  [{p.BuildSystem}]{extendsNote}{dependsNote}");
                 }
                 return 0;
             }
@@ -160,6 +173,18 @@ namespace CmplPiler.Cli
                         : $"Profile '{profileName}' not found. Use --list to see available profiles.");
 
                 targetProfiles = [profile];
+            }
+
+            if (!clean)
+            {
+                try
+                {
+                    targetProfiles = CmplParser.ResolveExecutionOrder(project, targetProfiles);
+                }
+                catch (CmplValidationException ex)
+                {
+                    return Fail(ex.Message);
+                }
             }
 
             if (dryRun)
@@ -343,6 +368,87 @@ namespace CmplPiler.Cli
 
         private static string CenterLine(string text) =>
             text.PadLeft((BannerInnerWidth + text.Length) / 2).PadRight(BannerInnerWidth);
+
+        private static int RunInit(string[] args, string workingDirectory)
+        {
+            string? outputPath = null;
+            bool force = false;
+
+            foreach (var arg in args)
+            {
+                switch (arg)
+                {
+                    case "-h" or "--help":
+                        Console.WriteLine("Usage: cmpl init [output.cmpl] [--force]");
+                        return 0;
+                    case "-f" or "--force":
+                        force = true;
+                        break;
+                    default:
+                        if (arg.StartsWith('-'))
+                            return Fail($"Unknown option '{arg}' for 'init'.");
+                        if (outputPath != null)
+                            return Fail("Only one output file path may be given to 'init'.");
+                        outputPath = arg;
+                        break;
+                }
+            }
+
+            try
+            {
+                var result = CmplInitializer.Scaffold(workingDirectory, outputPath, force);
+                Console.WriteLine($"Created {result.FilePath} ({result.DetectedKind} template for '{result.ProjectName}').");
+                return 0;
+            }
+            catch (Exception ex) when (ex is CmplValidationException or DirectoryNotFoundException or IOException)
+            {
+                return Fail(ex.Message);
+            }
+        }
+
+        private static int RunValidate(string[] args, string workingDirectory)
+        {
+            string? file = null;
+
+            foreach (var arg in args)
+            {
+                switch (arg)
+                {
+                    case "-h" or "--help":
+                        Console.WriteLine("Usage: cmpl validate [file.cmpl]");
+                        return 0;
+                    default:
+                        if (arg.StartsWith('-'))
+                            return Fail($"Unknown option '{arg}' for 'validate'.");
+                        if (file != null)
+                            return Fail("Only one .cmpl file may be given to 'validate'.");
+                        file = arg;
+                        break;
+                }
+            }
+
+            if (file == null)
+            {
+                var (discoveredFile, discoveryError) = DiscoverProjectFile(workingDirectory);
+                if (discoveredFile == null)
+                    return Fail(discoveryError!);
+                file = discoveredFile;
+            }
+
+            try
+            {
+                var project = CmplParser.LoadFile(file);
+                foreach (var profile in project.Profiles)
+                    CommandGenerator.GenerateTasks(project, profile);
+
+                Console.WriteLine($"Valid: {project.ProjectName} ({project.Profiles.Count} profile(s)) — {file}");
+                return 0;
+            }
+            catch (Exception ex) when (ex is CmplValidationException or FileNotFoundException or YamlDotNet.Core.YamlException)
+            {
+                return Fail(ex.Message);
+            }
+        }
 
         private static int Fail(string message)
         {

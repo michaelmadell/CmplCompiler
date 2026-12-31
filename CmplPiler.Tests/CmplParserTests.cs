@@ -343,4 +343,66 @@ public class CmplParserTests
         var ex = Assert.Throws<CmplValidationException>(() => CmplParser.ResolveInheritance(project));
         Assert.Contains("Circular profile inheritance", ex.Message);
     }
+
+    [Fact]
+    public void ResolveExecutionOrder_DiamondDependenciesDeduplicatedTopologically()
+    {
+        var project = CmplParser.Parse("""
+            project_name: "dag"
+            profiles:
+              - name: "common"
+                build_system: "dotnet"
+                source_dir: "Common.csproj"
+              - name: "lib-a"
+                build_system: "dotnet"
+                source_dir: "LibA.csproj"
+                depends_on: ["common"]
+              - name: "lib-b"
+                build_system: "dotnet"
+                source_dir: "LibB.csproj"
+                depends_on: ["common"]
+              - name: "app"
+                build_system: "dotnet"
+                source_dir: "App.csproj"
+                depends_on: ["lib-a", "lib-b"]
+            """);
+
+        CmplParser.Validate(project);
+        var app = project.Profiles.Single(p => p.Name == "app");
+        var order = CmplParser.ResolveExecutionOrder(project, [app]).Select(p => p.Name).ToList();
+
+        Assert.Equal(["common", "lib-a", "lib-b", "app"], order);
+    }
+
+    [Fact]
+    public void Validate_UnknownOrCircularDependsOn_ThrowsValidationException()
+    {
+        var unknownDep = CmplParser.Parse("""
+            project_name: "dag"
+            profiles:
+              - name: "app"
+                build_system: "dotnet"
+                source_dir: "App.csproj"
+                depends_on: ["missing"]
+            """);
+
+        var ex1 = Assert.Throws<CmplValidationException>(() => CmplParser.Validate(unknownDep));
+        Assert.Contains("depends_on unknown profile 'missing'", ex1.Message);
+
+        var cyclicDep = CmplParser.Parse("""
+            project_name: "dag"
+            profiles:
+              - name: "a"
+                build_system: "dotnet"
+                source_dir: "A.csproj"
+                depends_on: ["b"]
+              - name: "b"
+                build_system: "dotnet"
+                source_dir: "B.csproj"
+                depends_on: ["a"]
+            """);
+
+        var ex2 = Assert.Throws<CmplValidationException>(() => CmplParser.Validate(cyclicDep));
+        Assert.Contains("Circular profile dependency", ex2.Message);
+    }
 }

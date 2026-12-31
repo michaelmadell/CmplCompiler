@@ -110,6 +110,7 @@ namespace CmplPiler.Core
             child.Clean ??= parent.Clean?.ToList();
 
             // Additive lists: parent entries first, then child entries.
+            child.DependsOn = ConcatDistinctLists(parent.DependsOn, child.DependsOn);
             child.IncludeDirs = ConcatLists(parent.IncludeDirs, child.IncludeDirs);
             child.Defines = ConcatLists(parent.Defines, child.Defines);
             child.Flags = ConcatLists(parent.Flags, child.Flags);
@@ -141,6 +142,84 @@ namespace CmplPiler.Core
             if (child != null)
                 result.AddRange(child);
             return result;
+        }
+
+        private static List<string>? ConcatDistinctLists(List<string>? parent, List<string>? child)
+        {
+            if (parent == null && child == null)
+                return null;
+
+            var result = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var item in (parent ?? Enumerable.Empty<string>()).Concat(child ?? Enumerable.Empty<string>()))
+            {
+                if (seen.Add(item))
+                    result.Add(item);
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Expands <paramref name="requestedProfiles"/> into a deduplicated topological
+        /// build order where every profile's <c>depends_on</c> entries run before it.
+        /// </summary>
+        public static List<CmplProfile> ResolveExecutionOrder(CmplProject project, IEnumerable<CmplProfile> requestedProfiles)
+        {
+            var byName = project.Profiles
+                .Where(p => !string.IsNullOrWhiteSpace(p.Name))
+                .ToDictionary(p => p.Name!, StringComparer.OrdinalIgnoreCase);
+
+            var order = new List<CmplProfile>();
+            var completed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var visiting = new List<string>();
+
+            void Visit(CmplProfile profile)
+            {
+                string name = profile.Name!;
+                if (completed.Contains(name))
+                    return;
+
+                int cycleIndex = visiting.FindIndex(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase));
+                if (cycleIndex >= 0)
+                {
+                    var chain = visiting.Skip(cycleIndex).Append(name);
+                    throw new CmplValidationException(
+                        $"Circular profile dependency detected: {string.Join(" -> ", chain)}.");
+                }
+
+                visiting.Add(name);
+                try
+                {
+                    if (profile.DependsOn != null)
+                    {
+                        foreach (var depName in profile.DependsOn)
+                        {
+                            if (string.IsNullOrWhiteSpace(depName))
+                                throw new CmplValidationException($"Profile '{name}': 'depends_on' contains an empty entry.");
+
+                            if (!byName.TryGetValue(depName, out var depProfile))
+                                throw new CmplValidationException(
+                                    $"Profile '{name}': depends_on unknown profile '{depName}'.");
+
+                            Visit(depProfile);
+                        }
+                    }
+                }
+                finally
+                {
+                    visiting.RemoveAt(visiting.Count - 1);
+                }
+
+                completed.Add(name);
+                order.Add(profile);
+            }
+
+            foreach (var profile in requestedProfiles)
+                Visit(profile);
+
+            return order;
         }
 
         public static CmplProject Parse(string yamlContent)
@@ -209,6 +288,9 @@ namespace CmplPiler.Core
                 if (profile.BuildSystem == "cmake" && string.IsNullOrWhiteSpace(profile.OutputDir))
                     throw new CmplValidationException($"Profile '{label}': 'output_dir' is required for cmake builds (used as the binary dir).");
             }
+
+            // Validate that all depends_on references exist and contain no cycles.
+            ResolveExecutionOrder(project, project.Profiles);
         }
 
         /// <summary>
