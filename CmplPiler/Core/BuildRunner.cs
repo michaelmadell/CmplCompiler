@@ -18,17 +18,7 @@ namespace CmplPiler.Core
 
             EnsureOutputDirectory(project, profile);
 
-            Dictionary<string, string> mergedEnv = new();
-            if (project.Environment != null)
-            {
-                foreach (var (k, v) in project.Environment)
-                    mergedEnv[k] = v;
-            }
-            if (profile.Environment != null)
-            {
-                foreach (var (k, v) in profile.Environment)
-                    mergedEnv[k] = v;
-            }
+            var mergedEnv = BuildMergedEnvironment(project, profile);
 
             foreach (var task in tasks)
             {
@@ -42,16 +32,104 @@ namespace CmplPiler.Core
             return 0;
         }
 
-        private static void EnsureOutputDirectory(CmplProject project, CmplProfile profile)
+        /// <summary>
+        /// Cleans build outputs for the profile. Executes custom <c>clean</c>
+        /// shell commands if defined; otherwise removes <c>output_dir</c>.
+        /// </summary>
+        public async Task<int> CleanAsync(CmplProject project, CmplProfile profile, CancellationToken cancellationToken = default)
+        {
+            if (profile.Clean != null && profile.Clean.Count > 0)
+            {
+                var mergedEnv = BuildMergedEnvironment(project, profile);
+                foreach (var cmd in profile.Clean)
+                {
+                    var task = CommandGenerator.ShellTask(cmd, project.BaseDirectory);
+                    OutputReceived?.Invoke($"> {task}");
+
+                    int exitCode = await RunProcessAsync(mergedEnv, task, cancellationToken);
+                    if (exitCode != 0)
+                        return exitCode;
+                }
+
+                return 0;
+            }
+
+            string? outputDir = ResolveOutputDirectory(project, profile);
+            if (string.IsNullOrEmpty(outputDir))
+            {
+                OutputReceived?.Invoke($"Profile '{profile.Name}' has no output_dir or clean hooks; nothing to clean.");
+                return 0;
+            }
+
+            EnsureSafeCleanTarget(outputDir, project.BaseDirectory, profile.Name);
+
+            if (!Directory.Exists(outputDir))
+            {
+                OutputReceived?.Invoke($"Nothing to clean (directory does not exist): {outputDir}");
+                return 0;
+            }
+
+            Directory.Delete(outputDir, recursive: true);
+            OutputReceived?.Invoke($"Removed {outputDir}");
+            return 0;
+        }
+
+        internal static string? ResolveOutputDirectory(CmplProject project, CmplProfile profile)
         {
             if (string.IsNullOrEmpty(profile.OutputDir))
-                return;
+                return null;
 
             string dir = profile.OutputDir;
             if (project.BaseDirectory != null && !Path.IsPathRooted(dir))
                 dir = Path.Combine(project.BaseDirectory, dir);
 
-            Directory.CreateDirectory(dir);
+            return Path.GetFullPath(dir);
+        }
+
+        internal static void EnsureSafeCleanTarget(string fullTargetDir, string? baseDirectory, string? profileName)
+        {
+            string normalizedTarget = TrimTrailingSeparators(Path.GetFullPath(fullTargetDir));
+            string? root = Path.GetPathRoot(normalizedTarget);
+            if (root != null && string.Equals(normalizedTarget, TrimTrailingSeparators(root), PathComparison))
+                throw new CmplValidationException(
+                    $"Profile '{profileName}': refusing to clean filesystem root '{fullTargetDir}'.");
+
+            if (!string.IsNullOrEmpty(baseDirectory))
+            {
+                string normalizedBase = TrimTrailingSeparators(Path.GetFullPath(baseDirectory));
+                if (string.Equals(normalizedTarget, normalizedBase, PathComparison))
+                    throw new CmplValidationException(
+                        $"Profile '{profileName}': refusing to clean project base directory '{fullTargetDir}'.");
+            }
+        }
+
+        private static StringComparison PathComparison =>
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+        private static string TrimTrailingSeparators(string path) =>
+            path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+        private static Dictionary<string, string> BuildMergedEnvironment(CmplProject project, CmplProfile profile)
+        {
+            Dictionary<string, string> mergedEnv = new();
+            if (project.Environment != null)
+            {
+                foreach (var (k, v) in project.Environment)
+                    mergedEnv[k] = v;
+            }
+            if (profile.Environment != null)
+            {
+                foreach (var (k, v) in profile.Environment)
+                    mergedEnv[k] = v;
+            }
+            return mergedEnv;
+        }
+
+        private static void EnsureOutputDirectory(CmplProject project, CmplProfile profile)
+        {
+            string? dir = ResolveOutputDirectory(project, profile);
+            if (!string.IsNullOrEmpty(dir))
+                Directory.CreateDirectory(dir);
         }
 
         private async Task<int> RunProcessAsync(IReadOnlyDictionary<string, string> environment, BuildTask task, CancellationToken cancellationToken)

@@ -18,9 +18,129 @@ namespace CmplPiler.Core
 
             var project = Parse(File.ReadAllText(filePath));
             project.BaseDirectory = Path.GetDirectoryName(Path.GetFullPath(filePath));
+            ResolveInheritance(project);
             ExpandVariables(project);
             Validate(project);
             return project;
+        }
+
+        /// <summary>
+        /// Resolves <c>extends</c> chains across profiles in-place.
+        /// Scalar fields and <c>sources</c>/<c>clean</c> inherit from the parent when omitted by the child;
+        /// additive lists (<c>include_dirs</c>, <c>defines</c>, <c>flags</c>, <c>pre_build</c>, <c>post_build</c>)
+        /// concatenate parent then child; <c>environment</c> maps merge with child keys taking precedence.
+        /// </summary>
+        public static void ResolveInheritance(CmplProject project)
+        {
+            if (project.Profiles == null || project.Profiles.Count == 0)
+                return;
+
+            var byName = new Dictionary<string, CmplProfile>(StringComparer.OrdinalIgnoreCase);
+            foreach (var profile in project.Profiles)
+            {
+                if (string.IsNullOrWhiteSpace(profile.Name))
+                    continue;
+                if (!byName.TryAdd(profile.Name, profile))
+                    throw new CmplValidationException($"Duplicate profile name '{profile.Name}'.");
+            }
+
+            var resolved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var visiting = new List<string>();
+
+            void ResolveProfile(CmplProfile profile)
+            {
+                if (string.IsNullOrWhiteSpace(profile.Name))
+                    return;
+                if (resolved.Contains(profile.Name))
+                    return;
+                if (string.IsNullOrWhiteSpace(profile.Extends))
+                {
+                    resolved.Add(profile.Name);
+                    return;
+                }
+
+                int cycleIndex = visiting.FindIndex(n => string.Equals(n, profile.Name, StringComparison.OrdinalIgnoreCase));
+                if (cycleIndex >= 0)
+                {
+                    var chain = visiting.Skip(cycleIndex).Append(profile.Name);
+                    throw new CmplValidationException(
+                        $"Circular profile inheritance detected: {string.Join(" -> ", chain)}.");
+                }
+
+                if (!byName.TryGetValue(profile.Extends, out var parent))
+                    throw new CmplValidationException(
+                        $"Profile '{profile.Name}': extends unknown profile '{profile.Extends}'.");
+
+                visiting.Add(profile.Name);
+                try
+                {
+                    if (string.Equals(parent.Name, profile.Name, StringComparison.OrdinalIgnoreCase))
+                        throw new CmplValidationException(
+                            $"Circular profile inheritance detected: {profile.Name} -> {profile.Name}.");
+
+                    ResolveProfile(parent);
+                    MergeParentIntoChild(parent, profile);
+                }
+                finally
+                {
+                    visiting.RemoveAt(visiting.Count - 1);
+                }
+
+                resolved.Add(profile.Name);
+            }
+
+            foreach (var profile in project.Profiles)
+                ResolveProfile(profile);
+        }
+
+        private static void MergeParentIntoChild(CmplProfile parent, CmplProfile child)
+        {
+            child.BuildSystem = string.IsNullOrWhiteSpace(child.BuildSystem) ? parent.BuildSystem : child.BuildSystem;
+            child.DotnetPublish ??= parent.DotnetPublish;
+            child.BuildType = string.IsNullOrWhiteSpace(child.BuildType) ? parent.BuildType : child.BuildType;
+            child.Toolchain = string.IsNullOrWhiteSpace(child.Toolchain) ? parent.Toolchain : child.Toolchain;
+            child.Arch = string.IsNullOrWhiteSpace(child.Arch) ? parent.Arch : child.Arch;
+            child.SourceDir = string.IsNullOrWhiteSpace(child.SourceDir) ? parent.SourceDir : child.SourceDir;
+            child.OutputDir = string.IsNullOrWhiteSpace(child.OutputDir) ? parent.OutputDir : child.OutputDir;
+            child.OutputName = string.IsNullOrWhiteSpace(child.OutputName) ? parent.OutputName : child.OutputName;
+            child.UseResponseFile ??= parent.UseResponseFile;
+
+            // Replace-style lists: inherit parent's list unless the child specifies its own.
+            child.Sources ??= parent.Sources?.ToList();
+            child.Clean ??= parent.Clean?.ToList();
+
+            // Additive lists: parent entries first, then child entries.
+            child.IncludeDirs = ConcatLists(parent.IncludeDirs, child.IncludeDirs);
+            child.Defines = ConcatLists(parent.Defines, child.Defines);
+            child.Flags = ConcatLists(parent.Flags, child.Flags);
+            child.PreBuild = ConcatLists(parent.PreBuild, child.PreBuild);
+            child.PostBuild = ConcatLists(parent.PostBuild, child.PostBuild);
+
+            // Environment map: parent keys merged with child keys (child wins on conflicts).
+            if (parent.Environment != null || child.Environment != null)
+            {
+                var merged = new Dictionary<string, string>();
+                if (parent.Environment != null)
+                    foreach (var (k, v) in parent.Environment)
+                        merged[k] = v;
+                if (child.Environment != null)
+                    foreach (var (k, v) in child.Environment)
+                        merged[k] = v;
+                child.Environment = merged;
+            }
+        }
+
+        private static List<string>? ConcatLists(List<string>? parent, List<string>? child)
+        {
+            if (parent == null && child == null)
+                return null;
+
+            var result = new List<string>();
+            if (parent != null)
+                result.AddRange(parent);
+            if (child != null)
+                result.AddRange(child);
+            return result;
         }
 
         public static CmplProject Parse(string yamlContent)
@@ -154,11 +274,13 @@ namespace CmplPiler.Core
                 profile.SourceDir = Expand(profile.SourceDir);
                 profile.Sources = ExpandList(profile.Sources);
                 profile.OutputDir = Expand(profile.OutputDir);
+                profile.OutputName = Expand(profile.OutputName);
                 profile.IncludeDirs = ExpandList(profile.IncludeDirs);
                 profile.Defines = ExpandList(profile.Defines);
                 profile.Flags = ExpandList(profile.Flags);
                 profile.PreBuild = ExpandList(profile.PreBuild);
                 profile.PostBuild = ExpandList(profile.PostBuild);
+                profile.Clean = ExpandList(profile.Clean);
             }
         }
     }
