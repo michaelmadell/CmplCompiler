@@ -2,7 +2,12 @@
 ; CmplCompiler Windows Installer
 
 #define MyAppName "CmplCompiler"
-#define MyAppVersion "1.0.0.2"
+#ifndef MyAppVersion
+  #define MyAppVersion "1.1.0"
+#endif
+#ifndef MyAppFileVersion
+  #define MyAppFileVersion MyAppVersion
+#endif
 #define MyAppPublisher "Michael Madell"
 #define MyAppURL "https://github.com/michaelmadell/CmplCompiler"
 #define MyAppExeName "cmpl.exe"
@@ -37,11 +42,11 @@ ChangesAssociations=yes
 CloseApplications=yes
 RestartApplications=no
 UninstallDisplayIcon={app}\{#MyAppGuiExeName}
-VersionInfoVersion={#MyAppVersion}
+VersionInfoVersion={#MyAppFileVersion}
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription={#MyAppName} Setup
 VersionInfoProductName={#MyAppName}
-VersionInfoProductVersion={#MyAppVersion}
+VersionInfoProductVersion={#MyAppFileVersion}
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
