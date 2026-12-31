@@ -26,8 +26,8 @@ This document tracks identified architectural, functional, and developer experie
 
 ## 2. CLI & Build Lifecycle
 
-- [ ] **2.A: Preserve Process Exit Codes**
-  - *Current State*: `CliRunner` collapses all non-zero exit codes to `1` (`return exitCode == 0 ? 0 : 1`).
+- [x] **2.A: Preserve Process Exit Codes**
+  - *Current State*: Resolved. `CliRunner` returns the actual exit code returned by `BuildRunner.RunAsync` instead of collapsing all non-zero exit codes to `1`.
   - *Improvement*: Forward the actual exit code from the underlying build process so CI pipelines can distinguish specific failure codes.
 
 - [ ] **2.B: Add a `--clean` Flag & Clean Hook**
@@ -38,8 +38,8 @@ This document tracks identified architectural, functional, and developer experie
   - *Current State*: Build success/failure banners do not show elapsed time.
   - *Improvement*: Track duration using `Stopwatch` and display formatted execution time in build result cards.
 
-- [ ] **2.D: Respect `NO_COLOR` / Non-TTY Environments**
-  - *Current State*: ANSI color codes are output unconditionally.
+- [x] **2.D: Respect `NO_COLOR` / Non-TTY Environments**
+  - *Current State*: Resolved. `CliRunner` suppresses ANSI escape sequences when `Console.IsOutputRedirected` is true or `NO_COLOR` is set, and initializes UTF-8 output encoding before printing `--help`.
   - *Improvement*: Check `Console.IsOutputRedirected` and `NO_COLOR` environment variable before emitting ANSI color/bold escape codes.
 
 ---
@@ -62,11 +62,14 @@ This document tracks identified architectural, functional, and developer experie
 
 ## 4. Testability & CI/CD
 
-- [ ] **4.A: Automated Unit & Integration Test Suite**
+- [x] **4.A: Automated Unit & Integration Test Suite**
+  - *Current State*: Resolved. Added `CmplPiler.Tests` (xUnit) covering `CmplParser`, `CommandGenerator`, `BuildRunner`, and `CliRunner`, executed in CI.
   - Introduce `CmplPiler.Tests` using xUnit to test parsing, validation invariants, variable expansion precedence, and task generation.
 
-- [ ] **4.B: Schema Drift Verification in CI**
-  - Add a workflow check to ensure `editors/vscode-cmpl/schemas/cmpl.schema.json` is always in sync with root `cmpl.schema.json`.
+- [x] **4.B: Schema Drift Verification in CI**
+  - *Current State*: Resolved. Added `Schema Sync` job in `.github/workflows/build.yml` checking both `editors/vscode-cmpl/schemas/cmpl.schema.json` and `editors/zed-cmpl/schemas/cmpl.schema.json` against root `cmpl.schema.json`.
+  - Add a workflow check to ensure bundled editor schemas stay in sync with root `cmpl.schema.json`.
 
-- [ ] **4.C: Add macOS to CI Build Matrix**
+- [x] **4.C: Add macOS to CI Build Matrix**
+  - *Current State*: Resolved. Added `macos-latest` alongside `ubuntu-latest` and `windows-latest` in `.github/workflows/build.yml`, with `paths-ignore` on `push` for doc/editor-only commits and PR Conventional Commit title checks in `.github/workflows/pr-checks.yml`.
   - Add `macos-latest` to `.github/workflows/build.yml` to verify cross-platform building on Apple Silicon.
