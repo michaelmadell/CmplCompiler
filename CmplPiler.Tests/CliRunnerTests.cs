@@ -101,6 +101,90 @@ public class CliRunnerTests
     }
 
     [Fact]
+    public async Task RunAsync_InitAndValidateSubcommands_WorkEndToEnd()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"cmpl-init-cli-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            File.WriteAllText(Path.Combine(tempDir, "Demo.csproj"), "<Project />");
+
+            // Scaffold via `cmpl init`
+            Assert.Equal(0, await CliRunner.RunAsync(["init"], tempDir));
+            // Refuses overwrite without --force
+            Assert.Equal(1, await CliRunner.RunAsync(["init"], tempDir));
+            // Succeeds with --force
+            Assert.Equal(0, await CliRunner.RunAsync(["init", "--force"], tempDir));
+            // Auto-discovers and validates the generated file
+            Assert.Equal(0, await CliRunner.RunAsync(["validate"], tempDir));
+
+            // Invalid file fails `cmpl validate`
+            string badPath = Path.Combine(tempDir, "bad.cmpl");
+            File.WriteAllText(badPath, """
+                project_name: "bad"
+                profiles:
+                  - name: "broken"
+                    build_system: "unknown-tool"
+                    source_dir: "."
+                """);
+            Assert.Equal(1, await CliRunner.RunAsync(["validate", badPath], tempDir));
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RunAsync_DependsOn_RunsDependenciesBeforeRequestedProfile()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"cmpl-deps-cli-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string markerFile = Path.Combine(tempDir, "order.txt");
+            string appendStep1 = OperatingSystem.IsWindows()
+                ? $"echo step1>> \"{markerFile}\""
+                : $"echo step1 >> \"{markerFile}\"";
+            string appendStep2 = OperatingSystem.IsWindows()
+                ? $"echo step2>> \"{markerFile}\""
+                : $"echo step2 >> \"{markerFile}\"";
+
+            // Use direct+dotnet? Better: run --dry-run on depends_on AND verify real execution via validate + dry-run + direct order
+            string cmplPath = Path.Combine(tempDir, "deps.cmpl");
+            File.WriteAllText(cmplPath, $"""
+                project_name: "deps"
+                profiles:
+                  - name: "base"
+                    build_system: "direct"
+                    toolchain: "echo"
+                    source_dir: "."
+                    output_dir: "out/base"
+                    pre_build:
+                      - '{appendStep1}'
+                  - name: "app"
+                    build_system: "direct"
+                    toolchain: "echo"
+                    source_dir: "."
+                    output_dir: "out/app"
+                    depends_on: ["base"]
+                    pre_build:
+                      - '{appendStep2}'
+                """);
+
+            Assert.Equal(0, await CliRunner.RunAsync(["validate", cmplPath]));
+            Assert.Equal(0, await CliRunner.RunAsync([cmplPath, "-p", "app"]));
+
+            var recorded = File.ReadAllLines(markerFile).Select(l => l.Trim()).ToList();
+            Assert.Equal(["step1", "step2"], recorded);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task RunAsync_HelpReturnsZero()
     {
         int code = await CliRunner.RunAsync(["--help"]);
