@@ -62,18 +62,24 @@ dotnet publish CmplPiler -c Release -r win-x64 --self-contained /p:PublishSingle
 ### CLI usage
 
 ```
-cmpl <file.cmpl> [options]
+cmpl [file.cmpl] [options]
 
   -p, --profile <name>   Build the named profile (default: first profile)
+  -a, --all              Run all profiles in order
+      --clean            Remove output_dir (or run profile clean hooks)
   -l, --list             List the profiles in the file and exit
   -n, --dry-run          Print the commands without running them
       --gui              Open the graphical interface (Windows builds only)
+  -v, --version          Print version information and exit
   -h, --help             Show this help
 ```
 
-The CLI exits non-zero on failure, making it suitable for CI pipelines, and
-Ctrl+C cancels the build (killing the whole process tree). On Windows,
-`cmpl --gui path/to/project.cmpl` opens the GUI with the project preloaded.
+If `[file.cmpl]` is omitted, `cmpl` automatically discovers a single `*.cmpl`
+file in the current working directory. The CLI forwards the underlying tool's
+exit code on failure, suppresses ANSI colors when stdout is redirected or
+`NO_COLOR` is set, shows elapsed build time, and Ctrl+C cancels the build
+(killing the whole process tree). On Windows, `cmpl --gui path/to/project.cmpl`
+opens the GUI with the project preloaded.
 
 ## The .cmpl format
 
@@ -104,6 +110,13 @@ profiles:
 
 Key behaviours:
 
+- **Profile inheritance (`extends`)**: profiles can extend another profile in
+  the same file to share `build_system`, `source_dir`, `flags`, `defines`,
+  `include_dirs`, and `environment` without repetition.
+- **Clean support (`--clean`)**: removes `output_dir` (safely guarding against
+  cleaning the project root) or runs custom `clean` shell hooks.
+- **Custom output name (`output_name`)**: override the default `${project_name}`
+  binary name on `direct` profiles.
 - **Relative paths** in `source_dir`, `output_dir` and `include_dirs` are
   resolved against the directory containing the `.cmpl` file, so projects
   are relocatable and shareable.

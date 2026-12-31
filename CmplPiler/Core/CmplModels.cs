@@ -20,8 +20,12 @@ namespace CmplPiler.Core
     public class CmplProfile
     {
         public string? Name { get; set; }
+
+        /// <summary>Optional name of another profile in this file to inherit settings from.</summary>
+        public string? Extends { get; set; }
+
         public string? BuildSystem { get; set; }
-        public bool DotnetPublish { get; set; }
+        public bool? DotnetPublish { get; set; }
         public string? BuildType { get; set; }
         public string? Toolchain { get; set; }
 
@@ -30,13 +34,18 @@ namespace CmplPiler.Core
         public string? SourceDir { get; set; }
         public List<string>? Sources { get; set; }
         public string? OutputDir { get; set; }
+
+        /// <summary>Optional output executable name for 'direct' builds. Defaults to project_name.</summary>
+        public string? OutputName { get; set; }
+
         public List<string>? IncludeDirs { get; set; }
         public List<string>? Defines { get; set; }
         public List<string>? Flags { get; set; }
         public Dictionary<string, string>? Environment { get; set; }
-        public bool UseResponseFile { get; set; }
+        public bool? UseResponseFile { get; set; }
         public List<string>? PreBuild { get; set; }
         public List<string>? PostBuild { get; set; }
+        public List<string>? Clean { get; set; }
     }
 
     public class BuildTask

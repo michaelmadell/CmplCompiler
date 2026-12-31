@@ -28,14 +28,29 @@
       "items": {
         "type": "object",
         "required": [
-          "name",
-          "build_system",
-          "source_dir"
+          "name"
+        ],
+        "anyOf": [
+          {
+            "required": [
+              "extends"
+            ]
+          },
+          {
+            "required": [
+              "build_system",
+              "source_dir"
+            ]
+          }
         ],
         "properties": {
           "name": {
             "type": "string",
             "description": "Unique identifier for this build profile (e.g. windows-release)."
+          },
+          "extends": {
+            "type": "string",
+            "description": "Name of another profile in this file to inherit settings from. Scalar fields override parent values; flags, defines, include_dirs, pre_build, and post_build append; environment maps merge."
           },
           "build_system": {
             "type": "string",
@@ -95,6 +110,10 @@
             "type": "string",
             "description": "Path where the build artifacts will be placed. Created if missing. Relative paths resolve against the .cmpl file's directory."
           },
+          "output_name": {
+            "type": "string",
+            "description": "Optional output executable filename (without platform extension) for 'direct' builds. Defaults to project_name."
+          },
           "include_dirs": {
             "type": "array",
             "items": {
@@ -136,6 +155,13 @@
               "type": "string"
             },
             "description": "Shell commands run after a successful build, from the .cmpl file's directory."
+          },
+          "clean": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Custom shell commands run by 'cmpl --clean', from the .cmpl file's directory. If omitted, '--clean' removes output_dir."
           }
         }
       }

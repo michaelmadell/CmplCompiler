@@ -27,6 +27,77 @@ public class CliRunnerTests
 
         string okColor = CliRunner.BuildSucceeded(useColor: true);
         Assert.Contains("\u001b", okColor, StringComparison.Ordinal);
+
+        string timedOk = CliRunner.BuildSucceeded(useColor: false, elapsed: TimeSpan.FromSeconds(1.25));
+        Assert.Contains("ELAPSED: 1.25s", timedOk, StringComparison.Ordinal);
+
+        string timedFail = CliRunner.BuildFailed(2, useColor: false, elapsed: TimeSpan.FromSeconds(75.5));
+        Assert.Contains("ELAPSED: 1m 15.5s", timedFail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RunAsync_VersionReturnsZero()
+    {
+        Assert.Equal(0, await CliRunner.RunAsync(["--version"]));
+        Assert.Equal(0, await CliRunner.RunAsync(["-v"]));
+    }
+
+    [Fact]
+    public void DiscoverProjectFile_HandlesNoneSingleAndMultiple()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"cmpl-discover-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var (nonePath, noneErr) = CliRunner.DiscoverProjectFile(tempDir);
+            Assert.Null(nonePath);
+            Assert.Contains("No .cmpl file", noneErr);
+
+            string first = Path.Combine(tempDir, "alpha.cmpl");
+            File.WriteAllText(first, "");
+            var (onePath, oneErr) = CliRunner.DiscoverProjectFile(tempDir);
+            Assert.Equal(first, onePath);
+            Assert.Null(oneErr);
+
+            File.WriteAllText(Path.Combine(tempDir, "beta.cmpl"), "");
+            var (multiPath, multiErr) = CliRunner.DiscoverProjectFile(tempDir);
+            Assert.Null(multiPath);
+            Assert.Contains("Multiple .cmpl files", multiErr);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RunAsync_AutoDiscoversSingleCmplAndSupportsAllAndCleanDryRun()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"cmpl-autodiscover-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            File.WriteAllText(Path.Combine(tempDir, "app.cmpl"), """
+                project_name: "app"
+                profiles:
+                  - name: "first"
+                    build_system: "dotnet"
+                    source_dir: "App.csproj"
+                    output_dir: "out/first"
+                  - name: "second"
+                    extends: "first"
+                    output_dir: "out/second"
+                """);
+
+            Assert.Equal(0, await CliRunner.RunAsync(["--list"], tempDir));
+            Assert.Equal(0, await CliRunner.RunAsync(["--all", "--dry-run"], tempDir));
+            Assert.Equal(0, await CliRunner.RunAsync(["--all", "--clean", "--dry-run"], tempDir));
+            Assert.Equal(1, await CliRunner.RunAsync(["--all", "-p", "first"], tempDir));
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
     }
 
     [Fact]

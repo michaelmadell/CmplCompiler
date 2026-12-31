@@ -13,29 +13,14 @@ profiles:
     output_dir: "../build/cli-release"
 
   - name: "cli-debug"
-    build_system: "dotnet"
+    extends: "cli-release"
     build_type: "Debug"
-    source_dir: "../CmplPiler/CmplPiler.csproj"
     output_dir: "../build/cli-debug"
-
-  - name: "win-cli"
-    build_system: "dotnet"
-    dotnet_publish: true
-    build_type: "Release"
-    source_dir: "../CmplPiler/CmplPiler.csproj"
-    output_dir: "../build/win-cli"
-    flags:
-      - "-r win-x64"
-      - "-p:IncludeGui=false"
-      - "--self-contained true"
-      - "-p:PublishSingleFile=true"
 
   # Self-contained Linux CLI, single file.
   - name: "linux-x64"
-    build_system: "dotnet"
+    extends: "cli-release"
     dotnet_publish: true
-    build_type: "Release"
-    source_dir: "../CmplPiler/CmplPiler.csproj"
     output_dir: "../build/linux-x64"
     flags:
       - "-r linux-x64"
@@ -43,22 +28,13 @@ profiles:
       - "-p:PublishSingleFile=true"
 
   - name: "linux-cli"
-    build_system: "dotnet"
-    dotnet_publish: true
-    build_type: "Release"
-    source_dir: "../CmplPiler/CmplPiler.csproj"
+    extends: "linux-x64"
     output_dir: "../build/linux-cli"
-    flags:
-      - "-r linux-x64"
-      - "--self-contained true"
-      - "-p:PublishSingleFile=true"
 
   # Self-contained Windows build with the WinForms GUI, single file.
   - name: "windows-x64"
-    build_system: "dotnet"
+    extends: "cli-release"
     dotnet_publish: true
-    build_type: "Release"
-    source_dir: "../CmplPiler/CmplPiler.csproj"
     output_dir: "../build/windows-x64"
     flags:
       - "-r win-x64"
@@ -66,12 +42,12 @@ profiles:
       - "-p:PublishSingleFile=true"
 
   - name: "win-gui"
-    build_system: "dotnet"
-    dotnet_publish: true
-    build_type: "Release"
-    source_dir: "../CmplPiler/CmplPiler.csproj"
+    extends: "windows-x64"
     output_dir: "../build/win-gui"
+
+  # Self-contained Windows CLI-only build (no WinForms GUI).
+  - name: "win-cli"
+    extends: "windows-x64"
+    output_dir: "../build/win-cli"
     flags:
-      - "-r win-x64"
-      - "--self-contained true"
-      - "-p:PublishSingleFile=true"
+      - "-p:IncludeGui=false"

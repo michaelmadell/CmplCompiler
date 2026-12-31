@@ -30,12 +30,12 @@ This document tracks identified architectural, functional, and developer experie
   - *Current State*: Resolved. `CliRunner` returns the actual exit code returned by `BuildRunner.RunAsync` instead of collapsing all non-zero exit codes to `1`.
   - *Improvement*: Forward the actual exit code from the underlying build process so CI pipelines can distinguish specific failure codes.
 
-- [ ] **2.B: Add a `--clean` Flag & Clean Hook**
-  - *Current State*: Wiping build directories requires manual file deletion or custom scripts.
+- [x] **2.B: Add a `--clean` Flag & Clean Hook**
+  - *Current State*: Resolved. Added `--clean` CLI flag (including `--clean --dry-run` and `--all --clean`), `BuildRunner.CleanAsync`, root/base-directory deletion safeguards, and optional `clean` shell hook list in `CmplProfile` and `cmpl.schema.json`.
   - *Improvement*: Support `cmpl <file> --clean` to remove `output_dir` (or execute a `clean` task list if specified).
 
-- [ ] **2.C: Build Elapsed Timer**
-  - *Current State*: Build success/failure banners do not show elapsed time.
+- [x] **2.C: Build Elapsed Timer**
+  - *Current State*: Resolved. `CliRunner` tracks total duration with `Stopwatch` and renders formatted elapsed time inside build success and failure result banners.
   - *Improvement*: Track duration using `Stopwatch` and display formatted execution time in build result cards.
 
 - [x] **2.D: Respect `NO_COLOR` / Non-TTY Environments**

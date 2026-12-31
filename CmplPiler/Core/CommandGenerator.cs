@@ -115,8 +115,11 @@ namespace CmplPiler.Core
 
             string sourceDir = Resolve(profile.SourceDir!, baseDir);
             string outputDir = Resolve(profile.OutputDir!, baseDir);
+            string outputName = string.IsNullOrWhiteSpace(profile.OutputName)
+                ? project.ProjectName!
+                : profile.OutputName;
             string exeSuffix = OperatingSystem.IsWindows() ? ".exe" : "";
-            string outputFile = Path.Combine(outputDir, $"{project.ProjectName}{exeSuffix}");
+            string outputFile = Path.Combine(outputDir, $"{outputName}{exeSuffix}");
 
             // Add source files or glob patterns
             args.AddRange(ResolveSourceArguments(sourceDir, profile.Sources, baseDir));
@@ -134,7 +137,7 @@ namespace CmplPiler.Core
             }
 
             string argsString = string.Join(" ", args);
-            bool shouldUseRsp = (profile.UseResponseFile || argsString.Length > 2048)
+            bool shouldUseRsp = (profile.UseResponseFile == true || argsString.Length > 2048)
                 && (profile.Toolchain is "msvc" or "gcc" or "clang");
 
             string commandLine;
@@ -143,7 +146,7 @@ namespace CmplPiler.Core
 
             if (shouldUseRsp)
             {
-                rspPath = Path.Combine(outputDir, $"{project.ProjectName}.rsp");
+                rspPath = Path.Combine(outputDir, $"{outputName}.rsp");
                 rspContent = string.Join(Environment.NewLine, args);
                 commandLine = $"{compiler} @\"{rspPath}\"";
             }
@@ -200,7 +203,7 @@ namespace CmplPiler.Core
 
         private static BuildTask GenerateDotnetTask(CmplProfile profile, string? baseDir)
         {
-            string verb = profile.DotnetPublish ? "publish" : "build";
+            string verb = profile.DotnetPublish == true ? "publish" : "build";
             var args = new List<string> { verb, $"\"{Resolve(profile.SourceDir!, baseDir)}\"" };
 
             if (!string.IsNullOrEmpty(profile.BuildType))
