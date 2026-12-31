@@ -236,4 +236,111 @@ public class CmplParserTests
             Directory.Delete(tempDir, recursive: true);
         }
     }
+
+    [Fact]
+    public void ResolveInheritance_MultiLevelOverridesListsAndEnvironment()
+    {
+        var project = CmplParser.Parse("""
+            project_name: "demo"
+            profiles:
+              - name: "base"
+                build_system: "direct"
+                toolchain: "gcc"
+                build_type: "Release"
+                source_dir: "src"
+                sources: ["a.cpp"]
+                output_dir: "build/base"
+                use_response_file: true
+                include_dirs: ["inc/common"]
+                defines: ["COMMON=1"]
+                flags: ["-Wall"]
+                environment:
+                  A: "from-base"
+                  B: "from-base"
+              - name: "mid"
+                extends: "base"
+                flags: ["-O2"]
+                environment:
+                  B: "from-mid"
+              - name: "leaf"
+                extends: "mid"
+                build_type: "Debug"
+                output_dir: "build/leaf"
+                output_name: "leaf-bin"
+                use_response_file: false
+                sources: ["leaf.cpp"]
+                flags: ["-g"]
+                defines: ["LEAF=1"]
+                environment:
+                  C: "from-leaf"
+            """);
+
+        CmplParser.ResolveInheritance(project);
+        CmplParser.Validate(project);
+
+        var leaf = project.Profiles.Single(p => p.Name == "leaf");
+        Assert.Equal("direct", leaf.BuildSystem);
+        Assert.Equal("gcc", leaf.Toolchain);
+        Assert.Equal("Debug", leaf.BuildType);
+        Assert.Equal("src", leaf.SourceDir);
+        Assert.Equal("build/leaf", leaf.OutputDir);
+        Assert.Equal("leaf-bin", leaf.OutputName);
+        Assert.False(leaf.UseResponseFile);
+        Assert.Equal(["leaf.cpp"], leaf.Sources);
+        Assert.Equal(["inc/common"], leaf.IncludeDirs);
+        Assert.Equal(["COMMON=1", "LEAF=1"], leaf.Defines);
+        Assert.Equal(["-Wall", "-O2", "-g"], leaf.Flags);
+        Assert.Equal("from-base", leaf.Environment!["A"]);
+        Assert.Equal("from-mid", leaf.Environment!["B"]);
+        Assert.Equal("from-leaf", leaf.Environment!["C"]);
+
+        var mid = project.Profiles.Single(p => p.Name == "mid");
+        Assert.True(mid.UseResponseFile);
+        Assert.Equal(["a.cpp"], mid.Sources);
+    }
+
+    [Fact]
+    public void ResolveInheritance_UnknownParent_ThrowsValidationException()
+    {
+        var project = CmplParser.Parse("""
+            project_name: "demo"
+            profiles:
+              - name: "child"
+                extends: "nonexistent"
+                output_dir: "out"
+            """);
+
+        var ex = Assert.Throws<CmplValidationException>(() => CmplParser.ResolveInheritance(project));
+        Assert.Contains("unknown profile 'nonexistent'", ex.Message);
+    }
+
+    [Fact]
+    public void ResolveInheritance_CircularChain_ThrowsValidationException()
+    {
+        var project = CmplParser.Parse("""
+            project_name: "demo"
+            profiles:
+              - name: "a"
+                extends: "b"
+              - name: "b"
+                extends: "a"
+            """);
+
+        var ex = Assert.Throws<CmplValidationException>(() => CmplParser.ResolveInheritance(project));
+        Assert.Contains("Circular profile inheritance", ex.Message);
+    }
+
+    [Fact]
+    public void ResolveInheritance_SelfReference_ThrowsValidationException()
+    {
+        var project = CmplParser.Parse("""
+            project_name: "demo"
+            profiles:
+              - name: "loop"
+                extends: "loop"
+            """);
+
+        var ex = Assert.Throws<CmplValidationException>(() => CmplParser.ResolveInheritance(project));
+        Assert.Contains("Circular profile inheritance", ex.Message);
+    }
 }

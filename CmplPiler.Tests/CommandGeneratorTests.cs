@@ -179,4 +179,27 @@ public class CommandGeneratorTests
             Directory.Delete(tempDir, recursive: true);
         }
     }
+
+    [Fact]
+    public void GenerateTasks_DirectOutputName_OverridesProjectNameForBinaryAndRsp()
+    {
+        string baseDir = Path.Combine(Path.GetTempPath(), "cmpl-gen-outname");
+        var project = new CmplProject { ProjectName = "suite", BaseDirectory = baseDir };
+        var profile = new CmplProfile
+        {
+            Name = "tool",
+            BuildSystem = "direct",
+            Toolchain = "gcc",
+            SourceDir = "src",
+            OutputDir = "out",
+            OutputName = "custom-tool",
+            Sources = ["tool.cpp"],
+            UseResponseFile = true
+        };
+
+        var task = Assert.Single(CommandGenerator.GenerateTasks(project, profile));
+        Assert.EndsWith("custom-tool.rsp", task.ResponseFilePath);
+        Assert.Contains("custom-tool", task.ResponseFileContent);
+        Assert.DoesNotContain("suite.exe", task.ResponseFileContent);
+    }
 }
