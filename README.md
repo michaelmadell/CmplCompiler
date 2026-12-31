@@ -144,6 +144,15 @@ highlighting, schema validation, autocomplete and hover docs on `.cmpl`
 files. It treats `*.cmpl` as YAML and applies `cmpl.schema.json`
 automatically (pulling in the Red Hat YAML extension as a dependency).
 
+### Zed
+
+Install the **CMPL** extension ([`editors/zed-cmpl/`](editors/zed-cmpl/)) for
+zero-config syntax highlighting, symbol outline, schema validation,
+autocomplete and hover docs on `.cmpl` files. It reuses Zed's native YAML
+Tree-sitter grammar and launches `yaml-language-server` pre-configured with
+the bundled `cmpl.schema.json`. You can load it locally via **Extensions:
+Install Dev Extension** in Zed pointing at `editors/zed-cmpl/`.
+
 ### Other editors
 
 Associate `*.cmpl` with YAML and point your editor's YAML language server at

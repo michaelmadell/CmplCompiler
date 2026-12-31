@@ -1,0 +1,14 @@
+id = "cmpl"
+name = "CMPL"
+version = "0.1.0"
+schema_version = 1
+authors = ["Michael Madell <m.madell2000@gmail.com>"]
+description = "Syntax highlighting, schema validation, autocomplete, and hover docs for .cmpl build orchestrator files."
+repository = "https://github.com/michaelmadell/cmplcompiler"
+
+[language_servers.cmpl-language-server]
+name = "CMPL Language Server"
+languages = ["CMPL"]
+
+[language_servers.cmpl-language-server.language_ids]
+"CMPL" = "yaml"

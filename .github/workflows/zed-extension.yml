@@ -1,0 +1,49 @@
+name: Zed Extension
+
+on:
+  push:
+    tags:
+      - 'zed-ext-v*'
+  pull_request:
+    paths:
+      - 'editors/zed-cmpl/**'
+      - 'cmpl.schema.json'
+      - '.github/workflows/zed-extension.yml'
+  workflow_dispatch:
+
+defaults:
+  run:
+    working-directory: editors/zed-cmpl
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Sync bundled schema from repo root
+        run: node scripts/sync-schema.mjs
+
+      - name: Fail if the bundled schema drifted from cmpl.schema.json
+        run: git diff --exit-code schemas/cmpl.schema.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip2
+          components: clippy, rustfmt
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Run unit tests
+        run: cargo test
+
+      - name: Run clippy for wasm32-wasip2
+        run: cargo clippy --target wasm32-wasip2 --all-targets -- -D warnings
+
+      - name: Build Wasm extension
+        run: cargo build --release --target wasm32-wasip2
