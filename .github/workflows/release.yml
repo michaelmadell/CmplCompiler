@@ -238,12 +238,13 @@ jobs:
           TAG: ${{ needs.verify.outputs.tag }}
           IS_PRERELEASE: ${{ needs.verify.outputs.is_prerelease }}
         run: |
-          PRERELEASE_FLAG=""
+          EXTRA_ARGS=()
           if [ "$IS_PRERELEASE" = "true" ]; then
-            PRERELEASE_FLAG="--prerelease"
+            EXTRA_ARGS+=(--prerelease)
           fi
 
           gh release create "$TAG" release-assets/* \
+            --repo "$GITHUB_REPOSITORY" \
             --title "CmplCompiler $TAG" \
             --generate-notes \
-            $PRERELEASE_FLAG
+            "${EXTRA_ARGS[@]}"
