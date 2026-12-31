@@ -89,10 +89,25 @@ namespace CmplPiler.Core
 
             using Process process = new() { StartInfo = startInfo };
 
+            var stdoutComplete = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var stderrComplete = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
             // stderr is streamed as-is: compilers send banners and progress
             // there, so failure is judged by exit code, not by stream.
-            process.OutputDataReceived += (_, ev) => { if (ev.Data != null) OutputReceived?.Invoke(ev.Data); };
-            process.ErrorDataReceived += (_, ev) => { if (ev.Data != null) ErrorReceived?.Invoke(ev.Data); };
+            process.OutputDataReceived += (_, ev) =>
+            {
+                if (ev.Data != null)
+                    OutputReceived?.Invoke(ev.Data);
+                else
+                    stdoutComplete.TrySetResult();
+            };
+            process.ErrorDataReceived += (_, ev) =>
+            {
+                if (ev.Data != null)
+                    ErrorReceived?.Invoke(ev.Data);
+                else
+                    stderrComplete.TrySetResult();
+            };
 
             try
             {
@@ -110,6 +125,8 @@ namespace CmplPiler.Core
             try
             {
                 await process.WaitForExitAsync(cancellationToken);
+                // Ensure all buffered stdout/stderr lines have been delivered before returning.
+                await Task.WhenAll(stdoutComplete.Task, stderrComplete.Task).WaitAsync(cancellationToken);
             }
             catch (OperationCanceledException)
             {

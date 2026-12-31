@@ -19,10 +19,28 @@ namespace CmplPiler.Core
             if (!File.Exists(vswherePath))
                 return null;
 
+            // Prefer an installation (IDE or standalone Build Tools) that actually
+            // includes the C++ compiler toolset; fall back to any latest product.
+            string vsPath = RunVsWhere(
+                vswherePath,
+                "-latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath");
+
+            if (string.IsNullOrEmpty(vsPath))
+                vsPath = RunVsWhere(vswherePath, "-latest -products * -property installationPath");
+
+            if (string.IsNullOrEmpty(vsPath))
+                return null;
+
+            string devCmdPath = Path.Combine(vsPath, @"Common7\Tools\VsDevCmd.bat");
+            return File.Exists(devCmdPath) ? devCmdPath : null;
+        }
+
+        private static string RunVsWhere(string vswherePath, string arguments)
+        {
             ProcessStartInfo startInfo = new()
             {
                 FileName = vswherePath,
-                Arguments = "-latest -property installationPath",
+                Arguments = arguments,
                 RedirectStandardOutput = true,
                 UseShellExecute = false,
                 CreateNoWindow = true
@@ -30,16 +48,11 @@ namespace CmplPiler.Core
 
             using Process? process = Process.Start(startInfo);
             if (process == null)
-                return null;
+                return string.Empty;
 
-            string vsPath = process.StandardOutput.ReadToEnd().Trim();
+            string output = process.StandardOutput.ReadToEnd().Trim();
             process.WaitForExit();
-
-            if (string.IsNullOrEmpty(vsPath))
-                return null;
-
-            string devCmdPath = Path.Combine(vsPath, @"Common7\Tools\VsDevCmd.bat");
-            return File.Exists(devCmdPath) ? devCmdPath : null;
+            return output;
         }
     }
 }

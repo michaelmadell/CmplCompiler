@@ -36,6 +36,15 @@ namespace CmplPiler.Cli
 
         public static async Task<int> RunAsync(string[] args)
         {
+            try
+            {
+                Console.OutputEncoding = Encoding.UTF8;
+            }
+            catch (IOException)
+            {
+                // Ignore when stdout is not attached to a console handle.
+            }
+
             string? file = null;
             string? profileName = null;
             bool list = false;
@@ -72,16 +81,12 @@ namespace CmplPiler.Cli
                         break;
                 }
             }
-            
-            Console.OutputEncoding = Encoding.UTF8;
 
             if (file == null)
             {
                 Console.WriteLine(Usage);
                 return 1;
             }
-
-            
 
             CmplProject project;
             try
@@ -129,10 +134,11 @@ namespace CmplPiler.Cli
             try
             {
                 int exitCode = await runner.RunAsync(project, profile, cts.Token);
+                bool useColor = ShouldUseColor();
                 Console.WriteLine(exitCode == 0
-                    ? BuildSucceeded()
-                    : BuildFailed(exitCode));
-                return exitCode == 0 ? 0 : 1;
+                    ? BuildSucceeded(useColor)
+                    : BuildFailed(exitCode, useColor));
+                return exitCode;
             }
             catch (OperationCanceledException)
             {
@@ -145,20 +151,40 @@ namespace CmplPiler.Cli
             }
         }
 
-        private static string BuildSucceeded()
+        internal static bool ShouldUseColor(bool? isOutputRedirected = null, string? noColorEnv = null)
         {
+            bool redirected = isOutputRedirected ?? Console.IsOutputRedirected;
+            if (redirected)
+                return false;
+
+            string? noColor = noColorEnv ?? Environment.GetEnvironmentVariable("NO_COLOR");
+            return string.IsNullOrEmpty(noColor);
+        }
+
+        internal static string BuildSucceeded(bool useColor = true)
+        {
+            string bld = useColor ? Bld : "";
+            string b = useColor ? B : "";
+            string g = useColor ? G : "";
+            string rst = useColor ? Rst : "";
+
             return $"""
                 ╭────────────────────────────────── BUILD RESULT ────────────────────────────────────╮
                 │                                                                                    │
-                │                             {Bld}{B}!!!{Rst} {Bld}{G}BUILD SUCCEEDED{Rst} {Bld}{B}!!!{Rst}                                │
+                │                             {bld}{b}!!!{rst} {bld}{g}BUILD SUCCEEDED{rst} {bld}{b}!!!{rst}                                │
                 │                                                                                    │
                 ╰────────────────────────────────────────────────────────────────────────────────────╯
                 """;
         }
 
-        private static string BuildFailed(int exitCode)
+        internal static string BuildFailed(int exitCode, bool useColor = true)
         {
             const int innerWidth = 84; // width between the two border characters
+
+            string bld = useColor ? Bld : "";
+            string b = useColor ? B : "";
+            string r = useColor ? R : "";
+            string rst = useColor ? Rst : "";
 
             string exitCodeText = exitCode.ToString();
             string centeredExitCode = exitCodeText
@@ -168,7 +194,7 @@ namespace CmplPiler.Cli
             return $"""
         ╭────────────────────────────────── BUILD RESULT ────────────────────────────────────╮
         │                                                                                    │
-        │                               {Bld}{B}!!!{Rst} {Bld}{R}BUILD FAILED{Rst} {Bld}{B}!!!{Rst}                                 │
+        │                               {bld}{b}!!!{rst} {bld}{r}BUILD FAILED{rst} {bld}{b}!!!{rst}                                 │
         │                                                                                    │
         │                                    EXIT CODE:                                      │
         │{centeredExitCode}│

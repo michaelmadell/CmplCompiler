@@ -69,7 +69,7 @@ Name: "{autodesktop}\CmplCompiler GUI"; Filename: "{app}\{#MyAppGuiExeName}"; Ta
 Root: HKA; Subkey: "Software\Classes\.cmpl"; ValueType: string; ValueName: ""; ValueData: "CmplCompiler.Project"; Flags: uninsdeletevalue; Tasks: assocCmpl
 Root: HKA; Subkey: "Software\Classes\CmplCompiler.Project"; ValueType: string; ValueName: ""; ValueData: "CMPL Build File"; Flags: uninsdeletekey; Tasks: assocCmpl
 Root: HKA; Subkey: "Software\Classes\CmplCompiler.Project\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#MyAppGuiExeName},0"; Tasks: assocCmpl
-Root: HKA; Subkey: "Software\Classes\CmplCompiler.Project\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppGuiExeName}"" ""%1"""; Tasks: assocCmpl
+Root: HKA; Subkey: "Software\Classes\CmplCompiler.Project\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppGuiExeName}"" --gui ""%1"""; Tasks: assocCmpl
 Root: HKA; Subkey: "Software\Classes\CmplCompiler.Project\shell\build"; ValueType: string; ValueName: ""; ValueData: "Build with cmpl"; Tasks: assocCmpl
 Root: HKA; Subkey: "Software\Classes\CmplCompiler.Project\shell\build\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""; Tasks: assocCmpl
 

@@ -9,6 +9,8 @@ namespace CmplPiler.Core
         private static readonly Regex VariablePattern = new(@"\$\{([A-Za-z_][A-Za-z0-9_]*)\}", RegexOptions.Compiled);
 
         private static readonly string[] KnownBuildSystems = { "direct", "cmake", "dotnet", "msbuild" };
+        private static readonly string[] KnownArchitectures = { "x86", "x64", "arm64" };
+        private static readonly string[] KnownBuildTypes = { "Debug", "Release", "RelWithDebInfo", "MinSizeRel" };
 
         public static CmplProject LoadFile(string filePath)
         {
@@ -16,8 +18,8 @@ namespace CmplPiler.Core
 
             var project = Parse(File.ReadAllText(filePath));
             project.BaseDirectory = Path.GetDirectoryName(Path.GetFullPath(filePath));
-            Validate(project);
             ExpandVariables(project);
+            Validate(project);
             return project;
         }
 
@@ -43,12 +45,17 @@ namespace CmplPiler.Core
             if (project.Profiles == null || project.Profiles.Count == 0)
                 throw new CmplValidationException("At least one entry under 'profiles' is required.");
 
+            var seenProfileNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
             foreach (var profile in project.Profiles)
             {
                 string label = string.IsNullOrWhiteSpace(profile.Name) ? "<unnamed>" : profile.Name;
 
                 if (string.IsNullOrWhiteSpace(profile.Name))
                     throw new CmplValidationException("Every profile requires a 'name'.");
+
+                if (!seenProfileNames.Add(profile.Name))
+                    throw new CmplValidationException($"Duplicate profile name '{profile.Name}'.");
 
                 if (string.IsNullOrWhiteSpace(profile.BuildSystem))
                     throw new CmplValidationException($"Profile '{label}': 'build_system' is required.");
@@ -57,6 +64,16 @@ namespace CmplPiler.Core
                     throw new CmplValidationException(
                         $"Profile '{label}': unknown build_system '{profile.BuildSystem}'. " +
                         $"Expected one of: {string.Join(", ", KnownBuildSystems)}.");
+
+                if (!string.IsNullOrWhiteSpace(profile.Arch) && !KnownArchitectures.Contains(profile.Arch))
+                    throw new CmplValidationException(
+                        $"Profile '{label}': unknown arch '{profile.Arch}'. " +
+                        $"Expected one of: {string.Join(", ", KnownArchitectures)}.");
+
+                if (!string.IsNullOrWhiteSpace(profile.BuildType) && !KnownBuildTypes.Contains(profile.BuildType))
+                    throw new CmplValidationException(
+                        $"Profile '{label}': unknown build_type '{profile.BuildType}'. " +
+                        $"Expected one of: {string.Join(", ", KnownBuildTypes)}.");
 
                 if (string.IsNullOrWhiteSpace(profile.SourceDir))
                     throw new CmplValidationException($"Profile '{label}': 'source_dir' is required.");
@@ -103,17 +120,11 @@ namespace CmplPiler.Core
                 }
             }
 
+            if (project.Profiles == null)
+                return;
+
             foreach (var profile in project.Profiles)
             {
-                // Expand values within the profile environment map using project lookup first
-                if (profile.Environment != null)
-                {
-                    foreach (var key in profile.Environment.Keys.ToList())
-                    {
-                        profile.Environment[key] = ExpandWith(profile.Environment[key], ProjectLookup)!;
-                    }
-                }
-
                 string? ProfileLookup(string name) => name switch
                 {
                     "project_name" => project.ProjectName,
@@ -124,6 +135,15 @@ namespace CmplPiler.Core
                                 ? v
                                 : Environment.GetEnvironmentVariable(name)
                 };
+
+                // Expand values within the profile environment map (allowing references to earlier profile vars)
+                if (profile.Environment != null)
+                {
+                    foreach (var key in profile.Environment.Keys.ToList())
+                    {
+                        profile.Environment[key] = ExpandWith(profile.Environment[key], ProfileLookup)!;
+                    }
+                }
 
                 string? Expand(string? value) => ExpandWith(value, ProfileLookup);
                 List<string>? ExpandList(List<string>? values) => values?.Select(v => Expand(v)!).ToList();
