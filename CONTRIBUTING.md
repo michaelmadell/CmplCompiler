@@ -94,3 +94,30 @@ ruleset**:
 5. Under **Settings → General → Pull Requests**, enable **Allow squash
    merging** with default commit message set to **Pull request title** (so every
    merged PR lands on `master` as a clean Conventional Commit).
+
+## Cutting a release
+
+Releases are automated by [`.github/workflows/release.yml`](.github/workflows/release.yml)
+and driven directly by SemVer git tags (`vX.Y.Z` or pre-releases like
+`vX.Y.Z-rc.1`):
+
+```sh
+git checkout master
+git pull --ff-only
+git tag -a v1.1.0 -m "v1.1.0"
+git push origin v1.1.0
+```
+
+Pushing a `v*` tag automatically:
+
+1. Runs the full xUnit test suite and editor schema-sync verification.
+2. Injects the tag version into `dotnet publish` and Inno Setup (`ISCC.exe`)
+   so binaries, `cmpl --version`, and the Windows installer all match the tag.
+3. Publishes a GitHub Release with auto-generated release notes,
+   `SHA256SUMS.txt`, and binaries for:
+   - Windows x64 (`cmpl-<ver>-win-x64.zip` + `CmplCompiler-<ver>-x64-Setup.exe`)
+   - Linux x64 & arm64 (`cmpl-<ver>-linux-{x64,arm64}.tar.gz`)
+   - macOS Apple Silicon & Intel (`cmpl-<ver>-macos-{arm64,x64}.tar.gz`)
+
+You can also test the full packaging pipeline without publishing a release via
+**Actions → Release → Run workflow** (`workflow_dispatch`).

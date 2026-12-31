@@ -1,0 +1,23 @@
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+  categories:
+    - title: New Features
+      labels:
+        - enhancement
+        - feat
+    - title: Bug Fixes
+      labels:
+        - bug
+        - fix
+    - title: Editor Extensions
+      labels:
+        - editors
+    - title: Documentation & CI
+      labels:
+        - documentation
+        - ci
+    - title: Other Changes
+      labels:
+        - '*'

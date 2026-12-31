@@ -1,0 +1,249 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Dry-run version string (e.g. 1.1.0) — builds and uploads artifacts without creating a GitHub Release'
+        required: true
+        default: '1.1.0'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify & Resolve Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      file_version: ${{ steps.meta.outputs.file_version }}
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve release version metadata
+        id: meta
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            VERSION="${INPUT_VERSION#v}"
+            TAG="v${VERSION}"
+          else
+            TAG="$REF_NAME"
+            VERSION="${REF_NAME#v}"
+          fi
+
+          if [[ ! "$VERSION" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)(\.([0-9]+))?(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid version '$VERSION'. Expected SemVer tag like v1.1.0 or v1.1.0-rc.1."
+            exit 1
+          fi
+
+          MAJOR="${BASH_REMATCH[1]}"
+          MINOR="${BASH_REMATCH[2]}"
+          PATCH="${BASH_REMATCH[3]}"
+          REV="${BASH_REMATCH[5]:-0}"
+          PRERELEASE_PART="${BASH_REMATCH[6]}"
+          FILE_VERSION="${MAJOR}.${MINOR}.${PATCH}.${REV}"
+          IS_PRERELEASE="false"
+          if [ -n "$PRERELEASE_PART" ]; then
+            IS_PRERELEASE="true"
+          fi
+
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "file_version=$FILE_VERSION" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=$IS_PRERELEASE" >> "$GITHUB_OUTPUT"
+          echo "Resolved release: tag=$TAG version=$VERSION file_version=$FILE_VERSION prerelease=$IS_PRERELEASE"
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Verify schema sync
+        run: |
+          node editors/vscode-cmpl/scripts/sync-schema.mjs
+          node editors/zed-cmpl/scripts/sync-schema.mjs
+          git diff --exit-code editors/vscode-cmpl/schemas/cmpl.schema.json editors/zed-cmpl/schemas/cmpl.schema.json
+
+      - name: Run full test suite
+        run: dotnet test CmplPiler.slnx --configuration Release --verbosity normal
+
+  package-windows:
+    name: Package Windows (x64)
+    needs: verify
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish Windows CLI (single file)
+        run: |
+          dotnet publish CmplPiler/CmplPiler.csproj -c Release -r win-x64 `
+            -p:IncludeGui=false `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:Version=${{ needs.verify.outputs.version }} `
+            -p:AssemblyVersion=${{ needs.verify.outputs.file_version }} `
+            -p:FileVersion=${{ needs.verify.outputs.file_version }} `
+            -o build/win-cli
+
+      - name: Smoke test Windows CLI version
+        run: .\build\win-cli\cmpl.exe --version
+
+      - name: Publish Windows GUI (single file)
+        run: |
+          dotnet publish CmplPiler/CmplPiler.csproj -c Release -r win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:Version=${{ needs.verify.outputs.version }} `
+            -p:AssemblyVersion=${{ needs.verify.outputs.file_version }} `
+            -p:FileVersion=${{ needs.verify.outputs.file_version }} `
+            -o build/win-gui
+
+      - name: Package Windows ZIP archive
+        run: |
+          New-Item -ItemType Directory -Force -Path dist, build/stage-win | Out-Null
+          Copy-Item build/win-cli/cmpl.exe build/stage-win/cmpl.exe
+          Copy-Item build/win-gui/cmpl.exe build/stage-win/cmpl-gui.exe
+          Copy-Item LICENSE.txt, README.md, cmpl.schema.json build/stage-win/
+          Compress-Archive -Path build/stage-win/* -DestinationPath "dist/cmpl-${{ needs.verify.outputs.version }}-win-x64.zip" -Force
+
+      - name: Build Windows Inno Setup Installer
+        run: |
+          .\tools\build-installer.ps1 -Version "${{ needs.verify.outputs.version }}" -FileVersion "${{ needs.verify.outputs.file_version }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: |
+            dist/cmpl-*-win-x64.zip
+            dist/CmplCompiler-*-x64-Setup.exe
+
+  package-linux:
+    name: Package Linux (x64 & arm64)
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish & package Linux x64 and arm64
+        run: |
+          mkdir -p dist
+          for RID in linux-x64 linux-arm64; do
+            dotnet publish CmplPiler/CmplPiler.csproj -c Release -r "$RID" \
+              --self-contained true \
+              -p:PublishSingleFile=true \
+              -p:Version=${{ needs.verify.outputs.version }} \
+              -p:AssemblyVersion=${{ needs.verify.outputs.file_version }} \
+              -p:FileVersion=${{ needs.verify.outputs.file_version }} \
+              -o "build/$RID"
+
+            if [ "$RID" = "linux-x64" ]; then
+              "./build/$RID/cmpl" --version
+            fi
+
+            STAGE="build/stage-$RID"
+            mkdir -p "$STAGE"
+            cp "build/$RID/cmpl" LICENSE.txt README.md cmpl.schema.json "$STAGE/"
+            chmod +x "$STAGE/cmpl"
+            tar -czf "dist/cmpl-${{ needs.verify.outputs.version }}-${RID}.tar.gz" -C "$STAGE" .
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: dist/cmpl-*-linux-*.tar.gz
+
+  package-macos:
+    name: Package macOS (arm64 & x64)
+    needs: verify
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish & package macOS arm64 and x64
+        run: |
+          mkdir -p dist
+          for RID in osx-arm64 osx-x64; do
+            dotnet publish CmplPiler/CmplPiler.csproj -c Release -r "$RID" \
+              --self-contained true \
+              -p:PublishSingleFile=true \
+              -p:Version=${{ needs.verify.outputs.version }} \
+              -p:AssemblyVersion=${{ needs.verify.outputs.file_version }} \
+              -p:FileVersion=${{ needs.verify.outputs.file_version }} \
+              -o "build/$RID"
+
+            if [ "$RID" = "osx-arm64" ]; then
+              "./build/$RID/cmpl" --version
+            fi
+
+            ARCH="${RID#osx-}"
+            STAGE="build/stage-$RID"
+            mkdir -p "$STAGE"
+            cp "build/$RID/cmpl" LICENSE.txt README.md cmpl.schema.json "$STAGE/"
+            chmod +x "$STAGE/cmpl"
+            tar -czf "dist/cmpl-${{ needs.verify.outputs.version }}-macos-${ARCH}.tar.gz" -C "$STAGE" .
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: dist/cmpl-*-macos-*.tar.gz
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [verify, package-windows, package-linux, package-macos]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: release-assets
+        run: |
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.verify.outputs.tag }}
+          IS_PRERELEASE: ${{ needs.verify.outputs.is_prerelease }}
+        run: |
+          PRERELEASE_FLAG=""
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            PRERELEASE_FLAG="--prerelease"
+          fi
+
+          gh release create "$TAG" release-assets/* \
+            --title "CmplCompiler $TAG" \
+            --generate-notes \
+            $PRERELEASE_FLAG
