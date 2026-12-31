@@ -5,7 +5,9 @@ Builds the CmplCompiler Windows Inno Setup 7 installer (.exe).
 
 [CmdletBinding()]
 param(
-    [switch]$Rebuild
+    [switch]$Rebuild,
+    [string]$Version,
+    [string]$FileVersion
 )
 
 $ErrorActionPreference = 'Stop'
@@ -59,7 +61,16 @@ if (-not $Iscc) {
 Write-Host "Using Inno Setup compiler: $Iscc" -ForegroundColor Green
 Write-Host "Compiling installer: $IssScript" -ForegroundColor Cyan
 
-& $Iscc $IssScript
+$IsccArgs = @()
+if (-not [string]::IsNullOrWhiteSpace($Version)) {
+    $IsccArgs += "/DMyAppVersion=$Version"
+}
+if (-not [string]::IsNullOrWhiteSpace($FileVersion)) {
+    $IsccArgs += "/DMyAppFileVersion=$FileVersion"
+}
+$IsccArgs += $IssScript
+
+& $Iscc @IsccArgs
 
 if ($LASTEXITCODE -ne 0) {
     Write-Error "ISCC failed with exit code $LASTEXITCODE."
