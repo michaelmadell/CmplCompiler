@@ -1,0 +1,42 @@
+{
+  "iconDefinitions": {
+    "_file_dark": {
+      "iconPath": "./file-dark.svg"
+    },
+    "_file_light": {
+      "iconPath": "./file-light.svg"
+    },
+    "_folder_dark": {
+      "iconPath": "./folder-dark.svg"
+    },
+    "_folder_light": {
+      "iconPath": "./folder-light.svg"
+    },
+    "_folder_open_dark": {
+      "iconPath": "./folder-open-dark.svg"
+    },
+    "_folder_open_light": {
+      "iconPath": "./folder-open-light.svg"
+    },
+    "_cmpl_dark": {
+      "iconPath": "./cmpl-file-dark.svg"
+    },
+    "_cmpl_light": {
+      "iconPath": "./cmpl-file-light.svg"
+    }
+  },
+  "file": "_file_dark",
+  "folder": "_folder_dark",
+  "folderExpanded": "_folder_open_dark",
+  "fileExtensions": {
+    "cmpl": "_cmpl_dark"
+  },
+  "light": {
+    "file": "_file_light",
+    "folder": "_folder_light",
+    "folderExpanded": "_folder_open_light",
+    "fileExtensions": {
+      "cmpl": "_cmpl_light"
+    }
+  }
+}

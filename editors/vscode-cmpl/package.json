@@ -45,6 +45,13 @@
         "fileMatch": "*.cmpl",
         "url": "./schemas/cmpl.schema.json"
       }
+    ],
+    "iconThemes": [
+      {
+        "id": "cmpl-file-icons",
+        "label": "CMPL File Icons",
+        "path": "./icons/cmpl-icon-theme.json"
+      }
     ]
   },
   "scripts": {
