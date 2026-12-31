@@ -24,11 +24,30 @@ namespace CmplPiler
         public Form1(string? projectFile = null)
         {
             InitializeComponent();
+            TryLoadApplicationIcon();
             RefreshRecentMenu();
             UpdateActionStates();
 
             if (projectFile != null)
                 Load += (_, _) => LoadProject(projectFile);
+        }
+
+        private void TryLoadApplicationIcon()
+        {
+            try
+            {
+                string? exePath = Environment.ProcessPath;
+                if (!string.IsNullOrEmpty(exePath) && File.Exists(exePath))
+                {
+                    Icon? associated = Icon.ExtractAssociatedIcon(exePath);
+                    if (associated != null)
+                        Icon = associated;
+                }
+            }
+            catch
+            {
+                // Fall back to default WinForms icon if extraction fails.
+            }
         }
 
         private void btnLoad_Click(object? sender, EventArgs e)

@@ -14,6 +14,8 @@ as YAML and automatically applies the official CMPL JSON schema. You get:
 - **Autocomplete** — suggestions for every key and enum value as you type.
 - **Hover docs** — inline descriptions for each field, straight from the
   schema.
+- **File icon theme** — includes the optional **CMPL File Icons** theme (light
+  and dark `.cmpl` SVG icons) selectable via *Preferences: File Icon Theme*.
 
 No settings to configure — open a `.cmpl` file and it just works.
 

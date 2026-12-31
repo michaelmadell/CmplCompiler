@@ -15,6 +15,9 @@ pre-configured with the bundled official CMPL JSON schema. You get:
   `name`/`build_system`/`source_dir`), and wrong value types.
 - **Autocomplete** — suggestions for every key and enum value as you type.
 - **Hover docs** — inline descriptions for each field straight from the schema.
+- **File icon theme** — ships **CMPL Icons (Dark)** and **CMPL Icons (Light)**
+  with dedicated `.cmpl` SVG file icons, selectable via
+  `icon theme selector: toggle`.
 
 No settings to configure — open any `.cmpl` file and it works out of the box.
 
