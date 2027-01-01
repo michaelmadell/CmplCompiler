@@ -4,7 +4,7 @@
   "description": "Syntax highlighting, rich hover docs, autocomplete, go-to-definition, and diagnostics for .cmpl build orchestrator files.",
   "version": "0.2.0",
   "license": "MIT",
-  "publisher": "michaelmadell",
+  "publisher": "monkeys3dprints",
   "engines": {
     "vscode": "^1.85.0"
   },
