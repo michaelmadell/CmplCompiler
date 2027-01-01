@@ -127,9 +127,18 @@ You can also test the full packaging pipeline without publishing a release via
 
 ### Visual Studio Marketplace & Open VSX (VS Code)
 
-Add `VSCE_PAT` (Visual Studio Marketplace Personal Access Token) and/or
-`OVSX_PAT` (Open VSX access token) under **Settings → Secrets and variables →
-Actions**, then push a `vscode-ext-v*` tag matching `editors/vscode-cmpl/package.json`:
+Visual Studio Marketplace publishing uses **OIDC Trusted Publishing** (no
+`VSCE_PAT` secret required). Configure a Trusted Publishing policy in the
+Visual Studio Marketplace Publisher Management portal pointing at:
+
+- **Repository owner:** `michaelmadell`
+- **Repository:** `cmplcompiler`
+- **Workflow:** `vscode-extension.yml`
+- **Environment:** *(leave empty)*
+
+Optionally add `OVSX_PAT` under **Settings → Secrets and variables → Actions**
+to also publish to Open VSX, then push a `vscode-ext-v*` tag matching
+`editors/vscode-cmpl/package.json`:
 
 ```sh
 git tag -a vscode-ext-v0.2.0 -m "vscode-ext-v0.2.0"
@@ -137,8 +146,9 @@ git push origin vscode-ext-v0.2.0
 ```
 
 [`.github/workflows/vscode-extension.yml`](.github/workflows/vscode-extension.yml)
-verifies `cmpl-language-server`, packages the `.vsix`, and publishes it to each
-configured marketplace automatically.
+verifies `cmpl-language-server`, packages the `.vsix` in an isolated build job,
+and publishes it via `vsce publish --oidc --packagePath` (plus Open VSX if
+`OVSX_PAT` is set).
 
 ### Zed Extension Registry
 
