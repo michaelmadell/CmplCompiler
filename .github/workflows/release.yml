@@ -213,9 +213,56 @@ jobs:
           name: release-macos
           path: dist/cmpl-*-macos-*.tar.gz
 
+  package-editors:
+    name: Package Editor Extensions (VS Code & Zed)
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip2
+
+      - name: Build and verify shared cmpl-language-server
+        working-directory: editors/cmpl-language-server
+        run: |
+          npm ci || npm install
+          npm run verify
+
+      - name: Package VS Code extension (.vsix)
+        working-directory: editors/vscode-cmpl
+        run: |
+          npm ci || npm install
+          npm run vscode:prepublish
+          npx vsce package --no-dependencies
+          mkdir -p ../../dist
+          cp cmpl-language-*.vsix ../../dist/
+
+      - name: Verify and package Zed extension (.tar.gz)
+        working-directory: editors/zed-cmpl
+        run: |
+          cargo test
+          cargo build --release --target wasm32-wasip2
+          ZED_VER=$(grep -E '^version\s*=' extension.toml | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+          mkdir -p ../../dist ../../build/stage-zed/zed-cmpl
+          cp -r extension.toml Cargo.toml Cargo.lock LICENSE README.md CHANGELOG.md languages icons icon_themes schemas server src ../../build/stage-zed/zed-cmpl/
+          tar -czf "../../dist/cmpl-zed-extension-${ZED_VER}.tar.gz" -C ../../build/stage-zed zed-cmpl
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-editors
+          path: |
+            dist/cmpl-language-*.vsix
+            dist/cmpl-zed-extension-*.tar.gz
+
   publish-release:
     name: Publish GitHub Release
-    needs: [verify, package-windows, package-linux, package-macos]
+    needs: [verify, package-windows, package-linux, package-macos, package-editors]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
