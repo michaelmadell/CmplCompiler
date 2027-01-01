@@ -61,24 +61,40 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Build shared cmpl-language-server
-        working-directory: editors/cmpl-language-server
-        run: |
-          npm ci || npm install
-          npm run verify
+      - uses: actions/download-artifact@v4
+        with:
+          name: cmpl-language-vsix
+          path: vsix-artifact
 
-      - name: Install VS Code extension dependencies
+      - name: Install publishing CLIs
         working-directory: editors/vscode-cmpl
         run: npm ci || npm install
 
-      - name: Publish to the VS Code Marketplace
+      - name: Publish to Visual Studio Marketplace and Open VSX
         working-directory: editors/vscode-cmpl
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
-        run: npm run publish
-
-      - name: Publish to Open VSX
-        working-directory: editors/vscode-cmpl
-        env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
-        run: npx ovsx publish --pat "$OVSX_PAT"
+        run: |
+          VSIX=$(ls ../../vsix-artifact/*.vsix | head -n1)
+          echo "Publishing artifact: $VSIX"
+          PUBLISHED=0
+
+          if [ -n "$VSCE_PAT" ]; then
+            npx vsce publish --packagePath "$VSIX" --pat "$VSCE_PAT"
+            PUBLISHED=1
+          else
+            echo "::notice::VSCE_PAT secret is not configured; skipping Visual Studio Marketplace."
+          fi
+
+          if [ -n "$OVSX_PAT" ]; then
+            npx ovsx publish "$VSIX" --pat "$OVSX_PAT"
+            PUBLISHED=1
+          else
+            echo "::notice::OVSX_PAT secret is not configured; skipping Open VSX."
+          fi
+
+          if [ "$PUBLISHED" -eq 0 ]; then
+            echo "::error::Neither VSCE_PAT nor OVSX_PAT secret is configured. Add at least one under Repository Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi

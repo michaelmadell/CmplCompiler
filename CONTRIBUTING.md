@@ -114,10 +114,49 @@ Pushing a `v*` tag automatically:
 2. Injects the tag version into `dotnet publish` and Inno Setup (`ISCC.exe`)
    so binaries, `cmpl --version`, and the Windows installer all match the tag.
 3. Publishes a GitHub Release with auto-generated release notes,
-   `SHA256SUMS.txt`, and binaries for:
+   `SHA256SUMS.txt`, and deliverables for:
    - Windows x64 (`cmpl-<ver>-win-x64.zip` + `CmplCompiler-<ver>-x64-Setup.exe`)
    - Linux x64 & arm64 (`cmpl-<ver>-linux-{x64,arm64}.tar.gz`)
    - macOS Apple Silicon & Intel (`cmpl-<ver>-macos-{arm64,x64}.tar.gz`)
+   - Editor extensions (`cmpl-language-<ver>.vsix` for VS Code & `cmpl-zed-extension-<ver>.tar.gz` for Zed)
 
 You can also test the full packaging pipeline without publishing a release via
 **Actions → Release → Run workflow** (`workflow_dispatch`).
+
+## Publishing editor extensions to marketplaces
+
+### Visual Studio Marketplace & Open VSX (VS Code)
+
+Add `VSCE_PAT` (Visual Studio Marketplace Personal Access Token) and/or
+`OVSX_PAT` (Open VSX access token) under **Settings → Secrets and variables →
+Actions**, then push a `vscode-ext-v*` tag matching `editors/vscode-cmpl/package.json`:
+
+```sh
+git tag -a vscode-ext-v0.2.0 -m "vscode-ext-v0.2.0"
+git push origin vscode-ext-v0.2.0
+```
+
+[`.github/workflows/vscode-extension.yml`](.github/workflows/vscode-extension.yml)
+verifies `cmpl-language-server`, packages the `.vsix`, and publishes it to each
+configured marketplace automatically.
+
+### Zed Extension Registry
+
+Fork and clone [`zed-industries/extensions`](https://github.com/zed-industries/extensions),
+then add this repository as a submodule pointing at `editors/zed-cmpl`:
+
+```sh
+git submodule add https://github.com/michaelmadell/cmplcompiler.git extensions/cmpl
+```
+
+Add the entry to `extensions.toml` (matching `editors/zed-cmpl/extension.toml`):
+
+```toml
+[cmpl]
+submodule = "extensions/cmpl"
+path = "editors/zed-cmpl"
+version = "0.1.0"
+```
+
+Run `pnpm sort-extensions`, commit, and open a PR against
+`zed-industries/extensions`.
