@@ -1,55 +1,46 @@
 # CMPL Build Files
 
 Zero-config editor support for [`.cmpl`](https://github.com/michaelmadell/cmplcompiler)
-build-orchestrator files in Visual Studio Code.
+build-orchestrator files in Visual Studio Code — powered by the dedicated
+**`cmpl-language-server`** (no third-party YAML extension required).
 
-`.cmpl` files are YAML, so this extension teaches VS Code to treat `*.cmpl`
-as YAML and automatically applies the official CMPL JSON schema. You get:
+You get:
 
-- **Syntax highlighting** — full YAML highlighting for keys, strings,
-  numbers, booleans and comments.
-- **Validation** — red squiggles for invalid `build_system`, `arch` or
-  `build_type` values, missing required fields (`project_name`, profile
-  `name`/`build_system`/`source_dir`), and wrong value types.
-- **Autocomplete** — suggestions for every key and enum value as you type.
-- **Hover docs** — inline descriptions for each field, straight from the
-  schema.
-- **File icon theme** — includes the optional **CMPL File Icons** theme (light
-  and dark `.cmpl` SVG icons) selectable via *Preferences: File Icon Theme*.
+- **Syntax highlighting & native `.cmpl` icon** — registers `.cmpl` as the
+  **CMPL** language with YAML highlighting, `# ` comment toggling, auto-closing
+  brackets, and a crisp monochrome `.cmpl` language icon (plus the optional
+  **CMPL File Icons** theme).
+- **Rich Markdown hover tooltips** — structured docs with required/optional
+  badges, valid values, defaults, `extends` inheritance rules, YAML examples,
+  per-value tooltips for enums and toolchains (`msvc`, `gcc`, `clang`), **live
+  `${VAR}` value resolution**, and **resolved profile summary cards** when
+  hovering `extends`, `depends_on`, or `name`.
+- **Navigation** — Go to Definition, Find References, Document Highlights, and
+  Document Symbols/Outline across profile names (`name`, `extends`,
+  `depends_on`) and environment variables (`environment` & `${VAR}`).
+- **Context-aware autocomplete** — keys, enum values, built-in toolchains,
+  dynamic profile names in `extends`/`depends_on`, and `${VAR}` tokens inside
+  strings.
+- **CMPL-aware diagnostics** — YAML syntax errors, inheritance-aware required
+  fields, duplicate profile names, unknown/circular `extends` and `depends_on`,
+  type mismatches, and unknown-key typo warnings.
 
-No settings to configure — open a `.cmpl` file and it just works.
+No settings to configure — open any `.cmpl` file and it works out of the box.
 
-## Requirements
+## Settings & Commands
 
-Validation, autocomplete and hover are powered by the
-[YAML extension by Red Hat](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml),
-which is declared as a dependency and installed automatically.
+- `cmpl.diagnostics.enable` (default `true`): Toggle live validation diagnostics.
+- `cmpl.trace.server` (default `"off"`): Trace LSP traffic in the Output panel.
+- **CMPL: Restart Language Server** (`cmpl.restartServer`): Restart the server.
 
-## How it works
+## Building from source
 
-The extension registers the `.cmpl` extension with VS Code's built-in YAML
-language and contributes the CMPL schema via the `yamlValidation`
-contribution point, associating it with `*.cmpl`. Because `.cmpl` files are
-handled as YAML, the Red Hat YAML language server provides validation and
-IntelliSense against the schema.
+```sh
+cd editors/cmpl-language-server
+npm install && npm run verify
 
-> A `.cmpl` file is shown as **YAML** in the language indicator — that is
-> intentional and is what enables schema validation.
-
-## Example
-
-```yaml
-project_name: "hello"
-cmpl_version: "1.0"
-
-profiles:
-  - name: "gcc-release"
-    build_system: "direct"   # autocompletes: direct | cmake | dotnet | msbuild
-    toolchain: "gcc"
-    build_type: "Release"    # autocompletes: Debug | Release | RelWithDebInfo | MinSizeRel
-    source_dir: "src"
-    output_dir: "build/gcc-release"
-    flags: ["-O2", "-Wall"]
+cd ../vscode-cmpl
+npm install && npm run package
 ```
 
 ## License
