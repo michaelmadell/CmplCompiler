@@ -6,14 +6,11 @@ on:
       - 'vscode-ext-v*'
   pull_request:
     paths:
+      - 'editors/cmpl-language-server/**'
       - 'editors/vscode-cmpl/**'
       - 'cmpl.schema.json'
       - '.github/workflows/vscode-extension.yml'
   workflow_dispatch:
-
-defaults:
-  run:
-    working-directory: editors/vscode-cmpl
 
 jobs:
   build:
@@ -25,17 +22,27 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Install dependencies
-        run: npm install
+      - name: Build and test shared cmpl-language-server
+        working-directory: editors/cmpl-language-server
+        run: |
+          npm ci || npm install
+          npm run verify
 
-      - name: Sync bundled schema from repo root
-        run: npm run sync-schema
+      - name: Install VS Code extension dependencies
+        working-directory: editors/vscode-cmpl
+        run: npm ci || npm install
+
+      - name: Sync schema, typecheck, and bundle extension
+        working-directory: editors/vscode-cmpl
+        run: npm run vscode:prepublish
 
       - name: Fail if the bundled schema drifted from cmpl.schema.json
+        working-directory: editors/vscode-cmpl
         run: git diff --exit-code schemas/cmpl.schema.json
 
       - name: Package .vsix
-        run: npx vsce package
+        working-directory: editors/vscode-cmpl
+        run: npx vsce package --no-dependencies
 
       - uses: actions/upload-artifact@v4
         with:
@@ -54,15 +61,24 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Install dependencies
-        run: npm install
+      - name: Build shared cmpl-language-server
+        working-directory: editors/cmpl-language-server
+        run: |
+          npm ci || npm install
+          npm run verify
+
+      - name: Install VS Code extension dependencies
+        working-directory: editors/vscode-cmpl
+        run: npm ci || npm install
 
       - name: Publish to the VS Code Marketplace
+        working-directory: editors/vscode-cmpl
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
-        run: npx vsce publish
+        run: npm run publish
 
       - name: Publish to Open VSX
+        working-directory: editors/vscode-cmpl
         env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
         run: npx ovsx publish --pat "$OVSX_PAT"

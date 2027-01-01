@@ -3,23 +3,29 @@
 Zero-config editor support for [`.cmpl`](https://github.com/michaelmadell/cmplcompiler)
 build-orchestrator files in the [Zed](https://zed.dev) editor.
 
-`.cmpl` files are declarative YAML validated against `cmpl.schema.json`. This
-extension registers `.cmpl` as the **CMPL** language in Zed and launches
-[`yaml-language-server`](https://github.com/redhat-developer/yaml-language-server)
-pre-configured with the bundled official CMPL JSON schema. You get:
+This extension registers `.cmpl` as the **CMPL** language (reusing Zed's native
+YAML Tree-sitter grammar) and runs the dedicated, bundled
+**`cmpl-language-server`** directly via Zed's managed Node runtime — no npm
+downloads or external extensions required. You get:
 
-- **Syntax highlighting** — full YAML Tree-sitter highlighting, bracket
-  matching, indentation, and symbol outline (reusing Zed's native YAML grammar).
-- **Validation** — inline diagnostics for invalid `build_system`, `arch`, or
-  `build_type` values, missing required fields (`project_name`, profile
-  `name`/`build_system`/`source_dir`), and wrong value types.
-- **Autocomplete** — suggestions for every key and enum value as you type.
-- **Hover docs** — inline descriptions for each field straight from the schema.
+- **Syntax highlighting & outline** — full YAML Tree-sitter highlighting,
+  bracket matching, indentation, and symbol outline.
+- **Rich Markdown hover tooltips** — structured docs with required/optional
+  badges, valid values, defaults, `extends` inheritance rules, YAML examples,
+  per-value tooltips for enums and toolchains (`msvc`, `gcc`, `clang`), **live
+  `${VAR}` value resolution**, and **resolved profile summary cards** when
+  hovering `extends`, `depends_on`, or `name`.
+- **Navigation** — Go to Definition, Find References, and Document Highlights
+  across profile names (`name`, `extends`, `depends_on`) and environment
+  variables (`environment` & `${VAR}` tokens).
+- **Context-aware autocomplete** — keys, enum values, built-in toolchains,
+  dynamic profile names for `extends`/`depends_on`, and `${VAR}` completions.
+- **CMPL-aware diagnostics** — YAML syntax errors, inheritance-aware required
+  fields, duplicate profile names, unknown/circular `extends` and `depends_on`,
+  type mismatches, and unknown-key typo warnings.
 - **File icon theme** — ships **CMPL Icons (Dark)** and **CMPL Icons (Light)**
-  with dedicated `.cmpl` SVG file icons, selectable via
+  with monochrome `.cmpl` SVG icons, selectable via
   `icon theme selector: toggle`.
-
-No settings to configure — open any `.cmpl` file and it works out of the box.
 
 ## Installing locally (Dev Extension)
 
@@ -31,25 +37,18 @@ No settings to configure — open any `.cmpl` file and it works out of the box.
    Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`).
 3. Select the `editors/zed-cmpl` directory from this repository.
 
-Zed compiles the extension to WebAssembly automatically and activates it on
-`*.cmpl` files.
-
 ## Optional settings
 
-You can pass additional `yaml-language-server` settings or point at a custom
-`yaml-language-server` binary in your Zed `settings.json` under
-`lsp.cmpl-language-server`:
+Disable diagnostics or override the server binary in Zed's `settings.json`
+under `lsp.cmpl-language-server`:
 
 ```json
 {
   "lsp": {
     "cmpl-language-server": {
       "settings": {
-        "yaml": {
-          "format": {
-            "enable": true,
-            "singleQuote": false
-          }
+        "diagnostics": {
+          "enable": true
         }
       }
     }
@@ -57,16 +56,14 @@ You can pass additional `yaml-language-server` settings or point at a custom
 }
 ```
 
-Your settings are merged on top of the extension's defaults, keeping the
-bundled CMPL schema active.
+## Updating the bundled language server
 
-## Syncing the schema
-
-The canonical schema lives at `cmpl.schema.json` in the repository root. After
-updating it, resync the copy bundled into this extension:
+The shared server lives in [`editors/cmpl-language-server/`](../cmpl-language-server/).
+After editing it, rebuild and resync `server/server.cjs`:
 
 ```sh
-node editors/zed-cmpl/scripts/sync-schema.mjs
+cd editors/cmpl-language-server
+npm run verify
 ```
 
 ## Publishing to the Zed Extension Registry

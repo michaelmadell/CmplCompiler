@@ -11,4 +11,4 @@ name = "CMPL Language Server"
 languages = ["CMPL"]
 
 [language_servers.cmpl-language-server.language_ids]
-"CMPL" = "yaml"
+"CMPL" = "cmpl"

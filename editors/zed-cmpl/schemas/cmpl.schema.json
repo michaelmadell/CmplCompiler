@@ -1,6 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft-07/schema#",
-  "title": "Cmpl Build Configuration",
+  "title": "CMPL Build Configuration",
+  "description": "Declarative YAML build orchestrator configuration for CmplCompiler (.cmpl).",
+  "markdownDescription": "**CMPL Build Configuration**\n\nDeclarative build orchestrator file for `cmpl`. Define project-wide environment variables and one or more named build profiles under `profiles`.\n\n[CMPL documentation](https://github.com/michaelmadell/cmplcompiler#the-cmpl-format)",
   "type": "object",
   "required": [
     "project_name",
@@ -9,22 +11,26 @@
   "properties": {
     "project_name": {
       "type": "string",
-      "description": "The name of your project."
+      "description": "The name of your project (required). Available as ${project_name} and used as the default direct-build binary name.",
+      "markdownDescription": "**project_name** *(required)*\n\nHuman-readable name of the project.\n\n- Exposed as the built-in `${project_name}` variable across profile strings.\n- Used as the default output executable name for `direct` builds unless overridden by `output_name`.\n\n```yaml\nproject_name: \"hello\"\n```\n\n[CMPL documentation](https://github.com/michaelmadell/cmplcompiler#the-cmpl-format)"
     },
     "cmpl_version": {
       "type": "string",
-      "description": "The target version of the Cmpl Builder."
+      "description": "Target schema/builder version of CmplCompiler (e.g. \"1.0\").",
+      "markdownDescription": "**cmpl_version** *(optional)*\n\nTarget format version of CmplCompiler.\n\n```yaml\ncmpl_version: \"1.0\"\n```\n\n[CMPL documentation](https://github.com/michaelmadell/cmplcompiler#the-cmpl-format)"
     },
     "environment": {
       "type": "object",
       "additionalProperties": {
         "type": "string"
       },
-      "description": "Environment variables applied to every build process. Values are also available as ${NAME} tokens in profile strings."
+      "description": "Project-wide environment variables applied to every build and clean process, also available as ${NAME} tokens.",
+      "markdownDescription": "**environment** *(optional)*\n\nKey-value environment variables injected into every build, hook, and clean process, and expanded via `${NAME}` tokens in profile strings.\n\nLookup precedence: built-ins (`${project_name}`, `${base_dir}`) → profile `environment` → project `environment` → OS environment.\n\n```yaml\nenvironment:\n  BUILD_ROOT: \"${base_dir}/build\"\n  MY_FLAG: \"1\"\n```\n\n[CMPL documentation](https://github.com/michaelmadell/cmplcompiler#the-cmpl-format)"
     },
     "profiles": {
       "type": "array",
-      "description": "A list of build configurations.",
+      "description": "Named build configurations executed via `cmpl -p <name>` or `cmpl --all` (required).",
+      "markdownDescription": "**profiles** *(required)*\n\nList of named build configurations. Select one with `cmpl -p <name>` (defaults to the first profile) or run all with `cmpl --all`.\n\n```yaml\nprofiles:\n  - name: \"gcc-release\"\n    build_system: \"direct\"\n    toolchain: \"gcc\"\n    source_dir: \"src\"\n    output_dir: \"build/release\"\n```\n\n[CMPL documentation](https://github.com/michaelmadell/cmplcompiler#the-cmpl-format)",
       "items": {
         "type": "object",
         "required": [
@@ -46,18 +52,21 @@
         "properties": {
           "name": {
             "type": "string",
-            "description": "Unique identifier for this build profile (e.g. windows-release)."
+            "description": "Unique identifier for this build profile (required). Passed to `cmpl -p <name>` and referenced by `extends` / `depends_on`.",
+            "markdownDescription": "**name** *(required)*\n\nUnique identifier for this profile (case-insensitive uniqueness enforced).\n\nUsed with `cmpl -p <name>`, `extends`, and `depends_on`.\n\n```yaml\nname: \"windows-release\"\n```"
           },
           "extends": {
             "type": "string",
-            "description": "Name of another profile in this file to inherit settings from. Scalar fields override parent values; flags, defines, include_dirs, pre_build, and post_build append; environment maps merge."
+            "description": "Name of another profile in this file to inherit settings from.",
+            "markdownDescription": "**extends** *(optional)*\n\nName of another profile in this file to inherit from (supports multi-level chains; cycles are rejected).\n\n- **Overrides:** scalar fields, `dotnet_publish`, `use_response_file`, `sources`, `clean`\n- **Appends (parent → child):** `depends_on`, `include_dirs`, `defines`, `flags`, `pre_build`, `post_build`\n- **Merges (child wins):** `environment`\n\n```yaml\n- name: \"cli-debug\"\n  extends: \"cli-release\"\n  build_type: \"Debug\"\n  output_dir: \"build/cli-debug\"\n```"
           },
           "depends_on": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Profile names in this file that must be built before this profile. Dependencies are deduplicated and executed in topological order."
+            "description": "Profile names in this file that must be built before this profile.",
+            "markdownDescription": "**depends_on** *(optional)*\n\nInheritance: appends parent → child (deduplicated).\n\nProfile names in this file that must build before this profile. Dependencies are deduplicated and executed in topological order (cycles are rejected).\n\n```yaml\ndepends_on:\n  - \"core-lib\"\n  - \"codegen\"\n```"
           },
           "build_system": {
             "type": "string",
@@ -67,11 +76,46 @@
               "dotnet",
               "msbuild"
             ],
-            "description": "The build routing engine to use."
+            "description": "Build routing engine to use: direct, cmake, dotnet, or msbuild.",
+            "markdownDescription": "**build_system** *(required unless inherited via `extends`)*\n\nValid values: `direct` | `cmake` | `dotnet` | `msbuild`\n\nSelects how `cmpl` generates build commands for this profile.\n\n```yaml\nbuild_system: \"direct\"\n```\n\n[CMPL documentation](https://github.com/michaelmadell/cmplcompiler#the-cmpl-format)",
+            "enumDescriptions": [
+              "Invoke a C/C++ compiler directly (msvc, gcc, clang, or custom command). Requires toolchain and output_dir.",
+              "Run CMake configure (`cmake -B ... -S ...`) followed by build (`cmake --build ...`). Requires output_dir.",
+              "Run `dotnet build` (or `dotnet publish` when dotnet_publish is true).",
+              "Run MSBuild (via VsDevCmd on Windows when available, or `dotnet msbuild` on Linux/macOS)."
+            ],
+            "markdownEnumDescriptions": [
+              "**`direct`** — Invokes a C/C++ compiler directly (`msvc`, `gcc`, `clang`, or custom path).\n\nRequires `toolchain` and `output_dir`. Supports `sources`, `include_dirs`, `defines`, `output_name`, and `use_response_file`.",
+              "**`cmake`** — Runs two steps: `cmake -B <output_dir> -S <source_dir>` then `cmake --build <output_dir>`.\n\nRequires `output_dir`. Maps `build_type` to `-DCMAKE_BUILD_TYPE` / `--config` and `defines` to `-D` cache entries.",
+              "**`dotnet`** — Runs `dotnet build` (or `dotnet publish` when `dotnet_publish: true`).\n\nMaps `build_type` to `-c` and `output_dir` to `-o`.",
+              "**`msbuild`** — Runs `msbuild` (initializing Visual Studio tooling via `VsDevCmd.bat` on Windows, or `dotnet msbuild` on Linux/macOS).\n\nMaps `build_type` to `/p:Configuration` and `output_dir` to `/p:OutputPath`."
+            ]
           },
           "toolchain": {
             "type": "string",
-            "description": "The target compiler for 'direct' builds: msvc, gcc, clang, or a custom compiler command/path."
+            "description": "Target compiler for 'direct' builds: msvc, gcc, clang, or a custom compiler executable/path.",
+            "markdownDescription": "**toolchain** *(required for `direct` builds)*\n\nApplies to: `build_system: \"direct\"`\n\nValid built-ins: `msvc` | `gcc` | `clang` — or any custom compiler command/path (paths with spaces are quoted automatically).\n\n```yaml\ntoolchain: \"gcc\"\n```",
+            "anyOf": [
+              {
+                "const": "msvc",
+                "description": "Microsoft Visual C++ compiler (`cl`), initialized automatically via VsDevCmd.bat.",
+                "markdownDescription": "**`msvc`** — Invokes Microsoft Visual C++ (`cl.exe`).\n\nAutomatically initializes a Visual Studio developer environment via `vswhere` + `VsDevCmd.bat` (using `arch` or the host OS architecture), emits `/I`, `/D`, `/Fo`, `/Fe:`, and places `.obj` files in `output_dir`."
+              },
+              {
+                "const": "gcc",
+                "description": "GNU C++ compiler (`g++`) using GCC-style switches (`-I`, `-D`, `-o`).",
+                "markdownDescription": "**`gcc`** — Invokes `g++` with GCC-style switches (`-I`, `-D`, `-o`).\n\nSupports automatic `@<name>.rsp` response files when `use_response_file: true` or when arguments exceed 2,048 characters."
+              },
+              {
+                "const": "clang",
+                "description": "LLVM Clang compiler (`clang++`) using GCC-style switches (`-I`, `-D`, `-o`).",
+                "markdownDescription": "**`clang`** — Invokes `clang++` with GCC-style switches (`-I`, `-D`, `-o`).\n\nSupports automatic `@<name>.rsp` response files when `use_response_file: true` or when arguments exceed 2,048 characters."
+              },
+              {
+                "type": "string",
+                "description": "Custom compiler executable name or path (e.g. `arm-none-eabi-g++` or `/opt/llvm/bin/clang++`)."
+              }
+            ]
           },
           "arch": {
             "type": "string",
@@ -80,7 +124,18 @@
               "x64",
               "arm64"
             ],
-            "description": "Target architecture for MSVC tooling (passed to VsDevCmd as -arch). Defaults to the host OS architecture."
+            "description": "Target architecture for MSVC / MSBuild tooling (passed to VsDevCmd as -arch). Defaults to the host OS architecture.",
+            "markdownDescription": "**arch** *(optional)*\n\nApplies to: `msvc` (`direct`) and `msbuild` on Windows\n\nValid values: `x86` | `x64` | `arm64`\n\nDefault: Host OS architecture\n\nPassed to `VsDevCmd.bat -arch=<arch> -host_arch=<host>` so MSVC tools target the requested architecture instead of defaulting to 32-bit x86.\n\n```yaml\narch: \"x64\"\n```",
+            "enumDescriptions": [
+              "32-bit x86 target tools (`-arch=x86`).",
+              "64-bit x86-64 target tools (`-arch=x64`).",
+              "64-bit ARM64 target tools (`-arch=arm64`)."
+            ],
+            "markdownEnumDescriptions": [
+              "**`x86`** — Initializes `VsDevCmd.bat` with `-arch=x86` for 32-bit Intel/AMD targets.",
+              "**`x64`** — Initializes `VsDevCmd.bat` with `-arch=x64` for 64-bit Intel/AMD targets.",
+              "**`arm64`** — Initializes `VsDevCmd.bat` with `-arch=arm64` for 64-bit ARM targets."
+            ]
           },
           "build_type": {
             "type": "string",
@@ -90,85 +145,111 @@
               "RelWithDebInfo",
               "MinSizeRel"
             ],
-            "description": "Build configuration. Maps to -c for dotnet, CMAKE_BUILD_TYPE/--config for cmake, /p:Configuration for msbuild."
+            "description": "Build configuration mapped to the active build system (-c, CMAKE_BUILD_TYPE/--config, or /p:Configuration).",
+            "markdownDescription": "**build_type** *(optional)*\n\nValid values: `Debug` | `Release` | `RelWithDebInfo` | `MinSizeRel`\n\nMaps automatically per build system:\n- `dotnet`: `-c <build_type>`\n- `cmake`: `-DCMAKE_BUILD_TYPE=<build_type>` and `--config <build_type>`\n- `msbuild`: `/p:Configuration=<build_type>`\n\n```yaml\nbuild_type: \"Release\"\n```",
+            "enumDescriptions": [
+              "Unoptimized build with full debug symbols.",
+              "Optimized production build.",
+              "Optimized build retaining debug symbols.",
+              "Size-optimized build."
+            ],
+            "markdownEnumDescriptions": [
+              "**`Debug`** — Unoptimized build with debug symbols for development and debugging.",
+              "**`Release`** — Fully optimized production build.",
+              "**`RelWithDebInfo`** — Optimized build that retains debug symbols for profiling and crash analysis.",
+              "**`MinSizeRel`** — Optimized for smallest binary size."
+            ]
           },
           "dotnet_publish": {
             "type": "boolean",
             "default": false,
-            "description": "For 'dotnet' builds, run 'dotnet publish' instead of 'dotnet build'."
+            "description": "For 'dotnet' builds, run `dotnet publish` instead of `dotnet build`.",
+            "markdownDescription": "**dotnet_publish** *(optional)*\n\nApplies to: `build_system: \"dotnet\"`\n\nDefault: `false`\n\nWhen `true`, runs `dotnet publish` instead of `dotnet build` (useful for self-contained or single-file outputs).\n\n```yaml\ndotnet_publish: true\nflags:\n  - \"-r win-x64\"\n  - \"--self-contained true\"\n  - \"-p:PublishSingleFile=true\"\n```"
           },
           "use_response_file": {
             "type": "boolean",
             "default": false,
-            "description": "For 'direct' builds, write compiler arguments to a response file (@args.rsp) to avoid command-line length limits."
+            "description": "For 'direct' builds, write compiler arguments to a response file (@<name>.rsp) to avoid command-line length limits.",
+            "markdownDescription": "**use_response_file** *(optional)*\n\nApplies to: `build_system: \"direct\"` (`msvc`, `gcc`, `clang`)\n\nDefault: `false` *(auto-enabled when arguments exceed 2,048 characters)*\n\nWrites compiler arguments into `<output_dir>/<output_name>.rsp` and invokes the compiler with `@<path>` to avoid OS command-line length limits.\n\n```yaml\nuse_response_file: true\n```"
           },
           "source_dir": {
             "type": "string",
-            "description": "Path to the source code or solution/project file. Relative paths resolve against the .cmpl file's directory."
+            "description": "Path to source directory or solution/project file. Relative paths resolve against the .cmpl file's directory.",
+            "markdownDescription": "**source_dir** *(required unless inherited via `extends`)*\n\nPath to the source directory (`direct`, `cmake`) or `.csproj` / `.sln` / `.slnx` file (`dotnet`, `msbuild`).\n\nRelative paths always resolve against the directory containing this `.cmpl` file (`${base_dir}`).\n\n```yaml\nsource_dir: \"src\"\n```"
           },
           "sources": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Source files or glob patterns for 'direct' builds (e.g. *.cpp, **/*.cpp, main.cpp), relative to source_dir. Defaults to ['*.cpp']."
+            "description": "Source files or glob patterns for 'direct' builds, relative to source_dir. Defaults to ['*.cpp'].",
+            "markdownDescription": "**sources** *(optional)*\n\nApplies to: `build_system: \"direct\"`\n\nDefault: `[\"*.cpp\"]`\n\nInheritance: child replaces parent when specified.\n\nExplicit files or glob patterns (`*.cpp`, `*.c`, `**/*.cpp`) resolved relative to `source_dir`.\n\n```yaml\nsources:\n  - \"main.cpp\"\n  - \"core/**/*.cpp\"\n```"
           },
           "output_dir": {
             "type": "string",
-            "description": "Path where the build artifacts will be placed. Created if missing. Relative paths resolve against the .cmpl file's directory."
+            "description": "Directory for build outputs (created if missing). Required for 'direct' and 'cmake' builds.",
+            "markdownDescription": "**output_dir** *(required for `direct` and `cmake`)*\n\nDirectory where build artifacts (or the CMake binary tree) are placed. Created automatically if missing; relative paths resolve against `${base_dir}`.\n\nAlso serves as the default target removed by `cmpl --clean` unless custom `clean` hooks are defined.\n\n```yaml\noutput_dir: \"build/release\"\n```"
           },
           "output_name": {
             "type": "string",
-            "description": "Optional output executable filename (without platform extension) for 'direct' builds. Defaults to project_name."
+            "description": "Optional output executable filename (without platform extension) for 'direct' builds. Defaults to project_name.",
+            "markdownDescription": "**output_name** *(optional)*\n\nApplies to: `build_system: \"direct\"`\n\nDefault: `${project_name}`\n\nOverrides the output executable name (and `.rsp` filename) without extension — `.exe` is appended automatically on Windows. Useful for multi-binary projects.\n\n```yaml\noutput_name: \"my-cli\"\n```"
           },
           "include_dirs": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Header search paths for 'direct' builds (-I / /I)."
+            "description": "Header search paths for 'direct' builds (-I / /I).",
+            "markdownDescription": "**include_dirs** *(optional)*\n\nApplies to: `build_system: \"direct\"`\n\nInheritance: appends parent → child.\n\nHeader search directories resolved against `${base_dir}` and passed as `/I\"...\"` (MSVC) or `-I\"...\"` (GCC/Clang).\n\n```yaml\ninclude_dirs:\n  - \"include\"\n  - \"third_party/fmt/include\"\n```"
           },
           "defines": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Preprocessor definitions for 'direct' builds (-D / /D), or cache entries (-D) for cmake."
+            "description": "Preprocessor definitions for 'direct' builds (-D / /D), or cache entries (-D) for 'cmake'.",
+            "markdownDescription": "**defines** *(optional)*\n\nApplies to: `direct` (`/D` or `-D`) and `cmake` (`-D` cache entries)\n\nInheritance: appends parent → child.\n\n```yaml\ndefines:\n  - \"ENABLE_LOGGING=1\"\n  - \"NDEBUG\"\n```"
           },
           "flags": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Raw arguments passed directly to the compiler/tool."
+            "description": "Raw arguments passed directly to the compiler or build tool.",
+            "markdownDescription": "**flags** *(optional)*\n\nInheritance: appends parent → child.\n\nRaw arguments forwarded verbatim to the underlying compiler or tool (supports `${VAR}` expansion).\n\n```yaml\nflags:\n  - \"-O2\"\n  - \"-Wall\"\n  - \"-std=c++20\"\n```"
           },
           "environment": {
             "type": "object",
             "additionalProperties": {
               "type": "string"
             },
-            "description": "Environment variables applied specifically to this profile's build processes. Overrides project-level environment."
+            "description": "Environment variables scoped to this profile. Overrides project-level environment.",
+            "markdownDescription": "**environment** *(optional)*\n\nInheritance: merges parent + child (child keys win).\n\nEnvironment variables applied to this profile's build, hook, and clean processes. Overrides project-level `environment` both in child processes and during `${NAME}` expansion.\n\n```yaml\nenvironment:\n  CCACHE_DIR: \"${base_dir}/.ccache\"\n```"
           },
           "pre_build": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Shell commands run before the build, from the .cmpl file's directory."
+            "description": "Shell commands run before the build, from the .cmpl file's directory.",
+            "markdownDescription": "**pre_build** *(optional)*\n\nInheritance: appends parent → child.\n\nShell commands executed sequentially from `${base_dir}` before the main build step (`cmd.exe /c` on Windows, `/bin/sh -c` on Unix). A non-zero exit code aborts the build.\n\n```yaml\npre_build:\n  - \"echo Building ${project_name}...\"\n```"
           },
           "post_build": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Shell commands run after a successful build, from the .cmpl file's directory."
+            "description": "Shell commands run after a successful build, from the .cmpl file's directory.",
+            "markdownDescription": "**post_build** *(optional)*\n\nInheritance: appends parent → child.\n\nShell commands executed sequentially from `${base_dir}` only if the main build step succeeds (`cmd.exe /c` on Windows, `/bin/sh -c` on Unix).\n\n```yaml\npost_build:\n  - \"echo Build of ${project_name} finished.\"\n```"
           },
           "clean": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Custom shell commands run by 'cmpl --clean', from the .cmpl file's directory. If omitted, '--clean' removes output_dir."
+            "description": "Custom shell commands run by `cmpl --clean`, from the .cmpl file's directory. If omitted, `--clean` removes output_dir.",
+            "markdownDescription": "**clean** *(optional)*\n\nInheritance: child replaces parent when specified.\n\nCustom shell commands executed by `cmpl --clean` from `${base_dir}`. When omitted, `cmpl --clean` deletes `output_dir` (refusing to delete the project root or filesystem root).\n\n```yaml\nclean:\n  - \"dotnet clean ../CmplPiler/CmplPiler.csproj\"\n```"
           }
         }
       }

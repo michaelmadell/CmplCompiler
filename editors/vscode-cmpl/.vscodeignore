@@ -1,7 +1,9 @@
 # Sources and tooling that don't belong in the packaged .vsix.
+src/**
 scripts/**
 media/**
 node_modules/**
+tsconfig.json
 .gitignore
 .vscodeignore
 **/*.vsix

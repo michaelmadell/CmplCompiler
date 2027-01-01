@@ -150,21 +150,26 @@ dotnet run --project CmplPiler -- examples/self-host.cmpl -p cli-release
 
 ## Editor support
 
+Both first-party editor extensions share the dedicated
+[`cmpl-language-server`](editors/cmpl-language-server/) for rich Markdown hover
+tooltips (including live `${VAR}` resolution and `extends`/`depends_on` profile
+cards), Go to Definition, Find References, context-aware autocomplete, and
+inheritance-aware diagnostics.
+
 ### VS Code
 
 Install the **CMPL Build Files** extension
 ([`editors/vscode-cmpl/`](editors/vscode-cmpl/)) for zero-config syntax
-highlighting, schema validation, autocomplete and hover docs on `.cmpl`
-files. It treats `*.cmpl` as YAML and applies `cmpl.schema.json`
-automatically (pulling in the Red Hat YAML extension as a dependency).
+highlighting, native monochrome `.cmpl` icons, rich hover docs, navigation,
+autocomplete, and live diagnostics — with no external YAML extension required.
 
 ### Zed
 
 Install the **CMPL** extension ([`editors/zed-cmpl/`](editors/zed-cmpl/)) for
-zero-config syntax highlighting, symbol outline, schema validation,
-autocomplete and hover docs on `.cmpl` files. It reuses Zed's native YAML
-Tree-sitter grammar and launches `yaml-language-server` pre-configured with
-the bundled `cmpl.schema.json`. You can load it locally via **Extensions:
+zero-config syntax highlighting, symbol outline, monochrome `.cmpl` icon
+themes, rich hover docs, navigation, autocomplete, and live diagnostics. It
+reuses Zed's native YAML Tree-sitter grammar and runs the bundled
+`cmpl-language-server` directly. You can load it locally via **Extensions:
 Install Dev Extension** in Zed pointing at `editors/zed-cmpl/`.
 
 ### Other editors

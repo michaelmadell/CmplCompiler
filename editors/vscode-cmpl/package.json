@@ -1,11 +1,10 @@
 {
   "name": "cmpl-language",
   "displayName": "CMPL Build Files",
-  "description": "Syntax highlighting and schema validation for .cmpl build orchestrator files.",
-  "version": "0.1.0",
+  "description": "Syntax highlighting, rich hover docs, autocomplete, go-to-definition, and diagnostics for .cmpl build orchestrator files.",
+  "version": "0.2.0",
   "license": "MIT",
-  "publisher": "cmpl-tools",
-  "//publisher": "TODO: replace 'cmpl-tools' with your real VS Code Marketplace publisher id before publishing.",
+  "publisher": "michaelmadell",
   "engines": {
     "vscode": "^1.85.0"
   },
@@ -17,9 +16,13 @@
     "cmpl",
     "build",
     "yaml",
-    "schema"
+    "lsp"
   ],
   "icon": "icon.png",
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onLanguage:cmpl"
+  ],
   "repository": {
     "type": "git",
     "url": "https://github.com/michaelmadell/cmplcompiler.git",
@@ -28,22 +31,69 @@
   "bugs": {
     "url": "https://github.com/michaelmadell/cmplcompiler/issues"
   },
-  "extensionDependencies": [
-    "redhat.vscode-yaml"
-  ],
   "contributes": {
     "languages": [
       {
-        "id": "yaml",
+        "id": "cmpl",
+        "aliases": [
+          "CMPL",
+          "cmpl"
+        ],
         "extensions": [
           ".cmpl"
-        ]
+        ],
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./icons/cmpl-file-light.svg",
+          "dark": "./icons/cmpl-file-dark.svg"
+        }
       }
     ],
-    "yamlValidation": [
+    "grammars": [
       {
-        "fileMatch": "*.cmpl",
-        "url": "./schemas/cmpl.schema.json"
+        "language": "cmpl",
+        "scopeName": "source.cmpl",
+        "path": "./syntaxes/cmpl.tmLanguage.json"
+      }
+    ],
+    "configurationDefaults": {
+      "[cmpl]": {
+        "editor.tabSize": 2,
+        "editor.insertSpaces": true,
+        "editor.quickSuggestions": {
+          "strings": "on",
+          "comments": "off",
+          "other": "on"
+        }
+      }
+    },
+    "configuration": {
+      "title": "CMPL",
+      "properties": {
+        "cmpl.diagnostics.enable": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Show live validation errors and warnings in .cmpl files."
+        },
+        "cmpl.trace.server": {
+          "type": "string",
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
+          "default": "off",
+          "scope": "window",
+          "description": "Trace communication between VS Code and cmpl-language-server."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "cmpl.restartServer",
+        "title": "Restart Language Server",
+        "category": "CMPL"
       }
     ],
     "iconThemes": [
@@ -56,12 +106,21 @@
   },
   "scripts": {
     "sync-schema": "node scripts/sync-schema.mjs",
-    "vscode:prepublish": "npm run sync-schema",
-    "package": "npm run sync-schema && vsce package",
-    "publish": "npm run sync-schema && vsce publish"
+    "typecheck": "tsc --noEmit",
+    "build": "node scripts/build.mjs",
+    "vscode:prepublish": "npm run sync-schema && npm run typecheck && npm run build",
+    "package": "npm run vscode:prepublish && vsce package --no-dependencies",
+    "publish": "npm run vscode:prepublish && vsce publish --no-dependencies"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
   },
   "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/vscode": "^1.85.0",
     "@vscode/vsce": "^3.2.0",
-    "ovsx": "^0.10.0"
+    "esbuild": "^0.25.0",
+    "ovsx": "^0.10.0",
+    "typescript": "^5.7.3"
   }
 }

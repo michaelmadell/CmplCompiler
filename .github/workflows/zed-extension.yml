@@ -6,14 +6,11 @@ on:
       - 'zed-ext-v*'
   pull_request:
     paths:
+      - 'editors/cmpl-language-server/**'
       - 'editors/zed-cmpl/**'
       - 'cmpl.schema.json'
       - '.github/workflows/zed-extension.yml'
   workflow_dispatch:
-
-defaults:
-  run:
-    working-directory: editors/zed-cmpl
 
 jobs:
   build:
@@ -25,11 +22,19 @@ jobs:
         with:
           node-version: '20'
 
+      - name: Build and test shared cmpl-language-server
+        working-directory: editors/cmpl-language-server
+        run: |
+          npm ci || npm install
+          npm run verify
+
       - name: Sync bundled schema from repo root
+        working-directory: editors/zed-cmpl
         run: node scripts/sync-schema.mjs
 
-      - name: Fail if the bundled schema drifted from cmpl.schema.json
-        run: git diff --exit-code schemas/cmpl.schema.json
+      - name: Fail if bundled schema or language server drifted
+        working-directory: editors/zed-cmpl
+        run: git diff --exit-code schemas/cmpl.schema.json server/server.cjs
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -37,13 +42,17 @@ jobs:
           components: clippy, rustfmt
 
       - name: Check formatting
+        working-directory: editors/zed-cmpl
         run: cargo fmt --check
 
       - name: Run unit tests
+        working-directory: editors/zed-cmpl
         run: cargo test
 
       - name: Run clippy for wasm32-wasip2
+        working-directory: editors/zed-cmpl
         run: cargo clippy --target wasm32-wasip2 --all-targets -- -D warnings
 
       - name: Build Wasm extension
+        working-directory: editors/zed-cmpl
         run: cargo build --release --target wasm32-wasip2

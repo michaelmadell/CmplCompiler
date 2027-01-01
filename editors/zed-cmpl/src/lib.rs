@@ -8,96 +8,44 @@ use zed_extension_api::{
     LanguageServerId, Result,
 };
 
-const PACKAGE_NAME: &str = "yaml-language-server";
-const SERVER_SCRIPT_REL_PATH: &str = "node_modules/yaml-language-server/bin/yaml-language-server";
-const SCHEMA_FILE_NAME: &str = "cmpl.schema.json";
-const CMPL_SCHEMA_JSON: &str = include_str!("../schemas/cmpl.schema.json");
+const SERVER_FILE_NAME: &str = "cmpl-language-server.cjs";
+const SERVER_BUNDLE: &str = include_str!("../server/server.cjs");
 
 struct CmplExtension {
-    did_find_server: bool,
-    schema_uri: Option<String>,
+    server_script_path: Option<String>,
 }
 
 impl CmplExtension {
-    fn server_exists(&self) -> bool {
-        fs::metadata(SERVER_SCRIPT_REL_PATH).is_ok_and(|stat| stat.is_file())
-    }
-
     fn is_windows() -> bool {
         matches!(zed::current_platform().0, zed::Os::Windows)
     }
 
-    fn ensure_server_script(&mut self, language_server_id: &LanguageServerId) -> Result<String> {
-        let server_exists = self.server_exists();
-        if self.did_find_server && server_exists {
-            return work_dir_host_path(SERVER_SCRIPT_REL_PATH, Self::is_windows());
-        }
-
-        zed::set_language_server_installation_status(
-            language_server_id,
-            &zed::LanguageServerInstallationStatus::CheckingForUpdate,
-        );
-
-        match zed::npm_package_latest_version(PACKAGE_NAME) {
-            Ok(version) => {
-                let installed_version = zed::npm_package_installed_version(PACKAGE_NAME)?;
-                if !server_exists || installed_version.as_deref() != Some(version.as_str()) {
-                    zed::set_language_server_installation_status(
-                        language_server_id,
-                        &zed::LanguageServerInstallationStatus::Downloading,
-                    );
-                    if let Err(err) = zed::npm_install_package(PACKAGE_NAME, &version) {
-                        if !self.server_exists() {
-                            return Err(err);
-                        }
-                    }
-                }
-            }
-            Err(err) => {
-                if !server_exists {
-                    return Err(err);
-                }
+    fn ensure_server_script(&mut self) -> Result<String> {
+        if let Some(path) = &self.server_script_path {
+            if fs::metadata(SERVER_FILE_NAME).is_ok_and(|stat| stat.is_file()) {
+                return Ok(path.clone());
             }
         }
 
-        if !self.server_exists() {
-            return Err(format!(
-                "installed npm package '{PACKAGE_NAME}' did not contain '{SERVER_SCRIPT_REL_PATH}'"
-            ));
-        }
-
-        self.did_find_server = true;
-        work_dir_host_path(SERVER_SCRIPT_REL_PATH, Self::is_windows())
-    }
-
-    fn ensure_schema_uri(&mut self) -> Result<String> {
-        if let Some(uri) = &self.schema_uri {
-            if fs::metadata(SCHEMA_FILE_NAME).is_ok_and(|stat| stat.is_file()) {
-                return Ok(uri.clone());
-            }
-        }
-
-        let needs_write = match fs::read_to_string(SCHEMA_FILE_NAME) {
-            Ok(existing) => existing != CMPL_SCHEMA_JSON,
+        let needs_write = match fs::read_to_string(SERVER_FILE_NAME) {
+            Ok(existing) => existing != SERVER_BUNDLE,
             Err(_) => true,
         };
         if needs_write {
-            fs::write(SCHEMA_FILE_NAME, CMPL_SCHEMA_JSON)
-                .map_err(|err| format!("failed to write bundled CMPL schema: {err}"))?;
+            fs::write(SERVER_FILE_NAME, SERVER_BUNDLE)
+                .map_err(|err| format!("failed to write bundled cmpl-language-server: {err}"))?;
         }
 
-        let host_path = work_dir_host_path(SCHEMA_FILE_NAME, Self::is_windows())?;
-        let uri = host_path_to_file_uri(&host_path, Self::is_windows());
-        self.schema_uri = Some(uri.clone());
-        Ok(uri)
+        let host_path = work_dir_host_path(SERVER_FILE_NAME, Self::is_windows())?;
+        self.server_script_path = Some(host_path.clone());
+        Ok(host_path)
     }
 }
 
 impl zed::Extension for CmplExtension {
     fn new() -> Self {
         Self {
-            did_find_server: false,
-            schema_uri: None,
+            server_script_path: None,
         }
     }
 
@@ -106,9 +54,6 @@ impl zed::Extension for CmplExtension {
         language_server_id: &LanguageServerId,
         worktree: &zed::Worktree,
     ) -> Result<zed::Command> {
-        // Ensure the bundled schema is materialized on disk before the LSP asks for config.
-        let _ = self.ensure_schema_uri();
-
         let binary_settings = LspSettings::for_worktree(language_server_id.as_ref(), worktree)
             .ok()
             .and_then(|lsp_settings| lsp_settings.binary);
@@ -128,7 +73,7 @@ impl zed::Extension for CmplExtension {
             }
         }
 
-        let server_path = self.ensure_server_script(language_server_id)?;
+        let server_path = self.ensure_server_script()?;
         Ok(zed::Command {
             command: zed::node_binary_path()?,
             args: vec![server_path, "--stdio".to_string()],
@@ -136,20 +81,29 @@ impl zed::Extension for CmplExtension {
         })
     }
 
+    fn language_server_initialization_options(
+        &mut self,
+        language_server_id: &LanguageServerId,
+        worktree: &zed::Worktree,
+    ) -> Result<Option<Value>> {
+        let lsp_settings = LspSettings::for_worktree(language_server_id.as_ref(), worktree).ok();
+        let init = lsp_settings
+            .as_ref()
+            .and_then(|s| s.initialization_options.clone())
+            .or_else(|| lsp_settings.and_then(|s| s.settings));
+        Ok(init)
+    }
+
     fn language_server_workspace_configuration(
         &mut self,
         language_server_id: &LanguageServerId,
         worktree: &zed::Worktree,
     ) -> Result<Option<Value>> {
-        let schema_uri = self.ensure_schema_uri()?;
         let user_settings = LspSettings::for_worktree(language_server_id.as_ref(), worktree)
             .ok()
             .and_then(|lsp_settings| lsp_settings.settings);
 
-        Ok(Some(build_workspace_configuration(
-            &schema_uri,
-            user_settings,
-        )))
+        Ok(Some(build_workspace_configuration(user_settings)))
     }
 }
 
@@ -177,65 +131,18 @@ fn normalize_host_path(path: &Path, is_windows: bool) -> String {
     raw
 }
 
-fn host_path_to_file_uri(host_path: &str, is_windows: bool) -> String {
-    let normalized = host_path.replace('\\', "/");
-    let encoded = percent_encode_path(&normalized);
-    if is_windows {
-        let trimmed = encoded.trim_start_matches('/');
-        format!("file:///{trimmed}")
-    } else if encoded.starts_with('/') {
-        format!("file://{encoded}")
-    } else {
-        format!("file:///{encoded}")
-    }
-}
-
-fn percent_encode_path(path: &str) -> String {
-    let mut out = String::with_capacity(path.len());
-    for byte in path.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b'/' | b':' => {
-                out.push(byte as char)
-            }
-            _ => {
-                out.push('%');
-                out.push(hex_upper(byte >> 4));
-                out.push(hex_upper(byte & 0x0f));
-            }
-        }
-    }
-    out
-}
-
-fn hex_upper(nibble: u8) -> char {
-    match nibble {
-        0..=9 => (b'0' + nibble) as char,
-        10..=15 => (b'A' + (nibble - 10)) as char,
-        _ => unreachable!(),
-    }
-}
-
-fn build_workspace_configuration(schema_uri: &str, user_settings: Option<Value>) -> Value {
-    let mut config = serde_json::json!({
-        "yaml": {
-            "validate": true,
-            "hover": true,
-            "completion": true,
-            "schemaStore": {
-                "enable": false,
-                "url": ""
-            },
-            "schemas": {
-                schema_uri: ["*.cmpl", "**/*.cmpl"]
-            }
+fn build_workspace_configuration(user_settings: Option<Value>) -> Value {
+    let mut cmpl_settings = serde_json::json!({
+        "diagnostics": {
+            "enable": true
         }
     });
 
     if let Some(settings) = user_settings {
-        merge_json(&mut config, settings);
+        merge_json(&mut cmpl_settings, settings);
     }
 
-    config
+    serde_json::json!({ "cmpl": cmpl_settings })
 }
 
 fn merge_json(target: &mut Value, overlay: Value) {
@@ -264,61 +171,43 @@ mod tests {
 
     #[test]
     fn normalizes_windows_wasi_leading_slash() {
-        let path =
-            Path::new("/C:/Users/Alice/AppData/Local/Zed/extensions/work/cmpl/cmpl.schema.json");
+        let path = Path::new(
+            "/C:/Users/Alice/AppData/Local/Zed/extensions/work/cmpl/cmpl-language-server.cjs",
+        );
         assert_eq!(
             normalize_host_path(path, true),
-            "C:/Users/Alice/AppData/Local/Zed/extensions/work/cmpl/cmpl.schema.json"
+            "C:/Users/Alice/AppData/Local/Zed/extensions/work/cmpl/cmpl-language-server.cjs"
         );
     }
 
     #[test]
     fn preserves_unix_leading_slash() {
-        let path =
-            Path::new("/Users/alice/Library/Application Support/Zed/work/cmpl/cmpl.schema.json");
+        let path = Path::new(
+            "/Users/alice/Library/Application Support/Zed/work/cmpl/cmpl-language-server.cjs",
+        );
         assert_eq!(
             normalize_host_path(path, false),
-            "/Users/alice/Library/Application Support/Zed/work/cmpl/cmpl.schema.json"
+            "/Users/alice/Library/Application Support/Zed/work/cmpl/cmpl-language-server.cjs"
         );
     }
 
     #[test]
-    fn formats_windows_and_unix_file_uris_with_spaces() {
+    fn merges_user_settings_under_cmpl_section() {
+        let merged = build_workspace_configuration(Some(serde_json::json!({
+            "diagnostics": {
+                "enable": false
+            }
+        })));
+
         assert_eq!(
-            host_path_to_file_uri("C:/Users/Jane Doe/Zed/cmpl.schema.json", true),
-            "file:///C:/Users/Jane%20Doe/Zed/cmpl.schema.json"
-        );
-        assert_eq!(
-            host_path_to_file_uri(
-                "/Users/jane/Application Support/Zed/cmpl.schema.json",
-                false
-            ),
-            "file:///Users/jane/Application%20Support/Zed/cmpl.schema.json"
+            merged["cmpl"]["diagnostics"]["enable"],
+            serde_json::json!(false)
         );
     }
 
     #[test]
-    fn merges_user_settings_while_keeping_cmpl_schema() {
-        let merged = build_workspace_configuration(
-            "file:///tmp/cmpl.schema.json",
-            Some(serde_json::json!({
-                "yaml": {
-                    "format": {
-                        "enable": true,
-                        "singleQuote": true
-                    }
-                }
-            })),
-        );
-
-        assert_eq!(
-            merged["yaml"]["schemas"]["file:///tmp/cmpl.schema.json"],
-            serde_json::json!(["*.cmpl", "**/*.cmpl"])
-        );
-        assert_eq!(
-            merged["yaml"]["format"]["singleQuote"],
-            serde_json::json!(true)
-        );
-        assert_eq!(merged["yaml"]["validate"], serde_json::json!(true));
+    fn bundles_non_empty_language_server_script() {
+        assert!(!SERVER_BUNDLE.is_empty());
+        assert!(SERVER_BUNDLE.contains("cmpl-language-server"));
     }
 }
