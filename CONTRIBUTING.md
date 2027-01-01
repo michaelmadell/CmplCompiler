@@ -132,7 +132,7 @@ Visual Studio Marketplace publishing uses **OIDC Trusted Publishing** (no
 Visual Studio Marketplace Publisher Management portal pointing at:
 
 - **Repository owner:** `michaelmadell`
-- **Repository:** `cmplcompiler`
+- **Repository:** `CmplCompiler`
 - **Workflow:** `vscode-extension.yml`
 - **Environment:** *(leave empty)*
 
